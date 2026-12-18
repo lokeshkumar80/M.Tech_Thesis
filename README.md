@@ -2851,7 +2851,7 @@ NF4's advantage holds for both Tiny checkpoints. The raw CMU figures appeared to
 
 **Purpose:** Weeks 16 and 17 evaluated MyST-trained checkpoints on CMU Kids [20], so every CMU number mixed a domain gap with the effect of compression. Week 18 removes the domain gap: Whisper tiny.en, base.en and small.en are fine-tuned on CMU Kids itself, and the quantization, magnitude-pruning, Wanda and combined studies are repeated on them. The Week 16 and 17 results are unchanged and remain the zero-shot-transfer experiment; Week 18 is a separate experiment with its own split, its own checkpoints and its own result tag.
 
-**Scope:** 3 CMU-trained checkpoints, 114 compressed-model results (33 quantization-only, 18 magnitude, 18 Wanda, 45 combined) plus 12 FP16 evaluations (untuned Whisper, MyST-trained, CMU-trained, and the CMU-trained models on the unseen-speaker subset). Combined runs use sparsity 30%, 40% and 50% with five quantization methods.
+**Scope:** 3 CMU-trained checkpoints, 195 compressed-model results (33 quantization-only, 18 magnitude, 18 Wanda, 126 combined) plus 12 FP16 evaluations (untuned Whisper, MyST-trained, CMU-trained, and the CMU-trained models on the unseen-speaker subset). Combined runs apply Wanda at 10%, 20%, 30%, 40%, 45% and 50% sparsity followed by each of seven quantization methods (INT8 naive, FP8 naive, INT4 naive, FP4 naive, BnB INT8, BnB NF4, BnB FP4).
 
 #### Why the Corpus Split Had to Be Rebuilt
 
@@ -2989,35 +2989,66 @@ Scripts: `aggregate_cmu_sd.py`, `bootstrap_cmu_sd.py` (`--cluster sentence`) and
 
 | Quantization | Sparsity | Tiny | Base | Small |
 |---|---|---|---|---|
+| INT8 naive | 10% | +0.87 ns (8) | +0.27 ns (10) | +0.03 ns (1) |
+| INT8 naive | 20% | -0.12 ns (7) | +0.26 ns (9) | +0.27 ns (2) |
 | INT8 naive | 30% | +0.97 (6) | +0.62 (7) | +0.33 ns (1) |
 | INT8 naive | 40% | +2.99 (11) | +1.24 (16) | +0.53 ns (1) |
+| INT8 naive | 45% | +5.48 (16) | +3.96 (9) | +0.50 ns (3) |
 | INT8 naive | 50% | +14.37 (40) | +3.95 (8) | +1.31 (1) |
+| FP8 naive | 10% | -0.05 ns (6) | +0.14 ns (11) | +0.05 ns (4) |
+| FP8 naive | 20% | +0.07 ns (1) | +0.29 ns (11) | +0.05 ns (1) |
 | FP8 naive | 30% | +0.88 (3) | +0.64 (6) | +0.40 ns (1) |
 | FP8 naive | 40% | +3.37 (10) | +1.24 (11) | +0.53 ns (3) |
+| FP8 naive | 45% | +5.45 (15) | +3.81 (9) | +0.69 ns (3) |
 | FP8 naive | 50% | +15.92 (28) | +3.92 (9) | +1.58 (2) |
+| BnB INT8 | 10% | -0.24 ns (7) | +0.35 ns (9) | +0.08 ns (5) |
+| BnB INT8 | 20% | +0.13 ns (7) | +0.17 ns (9) | +0.04 ns (1) |
+| BnB INT8 | 30% | +0.96 (5) | +0.72 (7) | +0.20 ns (2) |
+| BnB INT8 | 40% | +4.48 (11) | +1.11 (14) | +0.61 ns (2) |
+| BnB INT8 | 45% | +5.46 (17) | +4.00 (10) | +0.99 ns (4) |
+| BnB INT8 | 50% | +14.34 (34) | +3.86 (7) | +1.50 (1) |
+| BnB NF4 | 10% | +1.01 (12) | +0.38 ns (4) | +0.05 ns (1) |
+| BnB NF4 | 20% | +0.94 (9) | +1.28 (6) | +0.21 ns (1) |
 | BnB NF4 | 30% | +2.32 (6) | +1.77 (10) | +0.42 ns (1) |
 | BnB NF4 | 40% | +6.63 (15) | +1.66 (13) | +0.77 ns (2) |
+| BnB NF4 | 45% | +10.01 (19) | +3.06 (14) | +1.15 (4) |
 | BnB NF4 | 50% | +16.25 (39) | +5.30 (17) | +1.98 (4) |
+| BnB FP4 | 10% | +3.67 (12) | +3.12 (2) | +0.37 ns (2) |
+| BnB FP4 | 20% | +4.49 (10) | -3.31 ns (9) | +0.62 ns (3) |
 | BnB FP4 | 30% | +5.22 (4) | +2.31 (8) | +0.86 ns (0) |
 | BnB FP4 | 40% | +9.16 (19) | -1.80 ns (12) | +0.97 ns (2) |
+| BnB FP4 | 45% | +13.52 (33) | +3.91 (12) | +1.36 (1) |
 | BnB FP4 | 50% | +23.20 (89) | +5.89 (12) | +2.51 (4) |
+| FP4 naive | 10% | +7.59 (44) | +7.02 (34) | +2.07 (11) |
+| FP4 naive | 20% | +12.02 (42) | +4.93 (31) | +2.11 (13) |
 | FP4 naive | 30% | +9.79 (35) | +5.69 (22) | +2.26 (10) |
 | FP4 naive | 40% | +14.09 (42) | +5.53 (36) | +3.49 (6) |
+| FP4 naive | 45% | +20.51 (78) | +8.06 (50) | +4.00 (4) |
 | FP4 naive | 50% | +53.29 * (196) | +12.95 (38) | +4.91 (8) |
+| INT4 naive | 10% | +344.02 * (576) | +51.07 * (463) | +21.24 (37) |
+| INT4 naive | 20% | +470.69 * (460) | +50.60 * (426) | +19.74 (33) |
+| INT4 naive | 30% | +398.13 * (426) | +52.51 * (429) | +17.93 (24) |
+| INT4 naive | 40% | +555.33 * (566) | +37.61 * (456) | +19.48 (23) |
+| INT4 naive | 45% | +187.80 * (645) | +18.57 ns * (516) | +20.62 (20) |
+| INT4 naive | 50% | +853.43 * (552) | +36.69 * (495) | +21.02 (47) |
 
-Cost of the quantization step on top of Wanda alone (adjusted WER of combined minus Wanda alone at the same sparsity, 30% / 40% / 50%):
+Cost of the quantization step on top of Wanda alone (adjusted WER of combined minus Wanda alone at the same sparsity, in pp, at 10% / 20% / 30% / 40% / 45% / 50%):
 
 | Quantization | Tiny | Base | Small |
 |---|---|---|---|
-| INT8 naive | +0.20 / -0.30 / -0.02 | -0.09 / +0.17 / +0.18 | +0.11 / -0.07 / -0.24 |
-| FP8 naive | +0.11 / +0.08 / +1.53 | -0.08 / +0.16 / +0.14 | +0.17 / -0.07 / +0.02 |
-| BnB NF4 | +1.55 / +3.34 / +1.86 | +1.05 / +0.58 / +1.53 | +0.20 / +0.18 / +0.42 |
-| BnB FP4 | +4.45 / +5.87 / +8.81 | +1.60 / -2.89 / +2.12 | +0.64 / +0.38 / +0.95 |
-| FP4 naive | +9.02 / +10.80 / +38.90 | +4.97 / +4.45 / +9.18 | +2.04 / +2.89 / +3.36 |
+| INT8 naive | +0.91 / -0.13 / +0.20 / -0.30 / +0.18 / -0.02 | -0.03 / -0.13 / -0.09 / +0.17 / +0.07 / +0.18 | -0.03 / +0.16 / +0.11 / -0.07 / -0.66 / -0.24 |
+| FP8 naive | -0.01 / +0.05 / +0.11 / +0.08 / +0.14 / +1.53 | -0.15 / -0.11 / -0.08 / +0.16 / -0.08 / +0.14 | 0.00 / -0.07 / +0.17 / -0.07 / -0.47 / +0.02 |
+| BnB INT8 | -0.20 / +0.11 / +0.19 / +1.19 / +0.15 / -0.05 | +0.06 / -0.23 / 0.00 / +0.02 / +0.11 / +0.09 | +0.02 / -0.09 / -0.02 / +0.01 / -0.17 / -0.05 |
+| BnB NF4 | +1.05 / +0.92 / +1.55 / +3.34 / +4.70 / +1.86 | +0.08 / +0.88 / +1.05 / +0.58 / -0.82 / +1.53 | 0.00 / +0.09 / +0.20 / +0.18 / -0.01 / +0.42 |
+| BnB FP4 | +3.71 / +4.47 / +4.45 / +5.87 / +8.21 / +8.81 | +2.82 / -3.71 / +1.60 / -2.89 / +0.02 / +2.12 | +0.31 / +0.50 / +0.64 / +0.38 / +0.19 / +0.95 |
+| FP4 naive | +7.62 / +12.00 / +9.02 / +10.80 / +15.20 / +38.90 | +6.73 / +4.53 / +4.97 / +4.45 / +4.18 / +9.18 | +2.02 / +1.99 / +2.04 / +2.89 / +2.83 / +3.36 |
+| INT4 naive | +344.05 / +470.67 / +397.35 / +552.04 / +182.49 / +839.04 | +50.78 / +50.20 / +51.79 / +36.54 / +14.68 / +32.92 | +21.18 / +19.62 / +17.70 / +18.88 / +19.45 / +19.47 |
 
-- **8-bit stacks on Wanda at no cost** (within 0.3 pp on all models except Tiny FP8 at 50%, +1.53); BnB NF4 adds 0.2 to 0.4 pp on Small, 0.6 to 1.5 on Base and 1.6 to 3.3 on Tiny; BnB FP4 and FP4 naive add more.
-- **Against FP16:** on Small, every 8-bit, NF4 and BnB FP4 combination at 30% and 40% sparsity has an interval that contains 0 (upper bounds run from +0.99 for FP8 at 30% to +2.20 for BnB FP4 at 40%). On Tiny and Base every combined run is measurably worse than FP16 (the Base BnB FP4 run below is the one exception, and it is an artifact), by 0.62 to 0.97 pp for the 8-bit runs at 30%.
-- The Base BnB FP4 + Wanda 40% value of 9.80% adjusted (-1.80 pp, interval -12.36 to +3.26, 12 long outputs, raw 45.38%) is an artifact of the correction, not a gain, and is excluded from the operating points.
+- **8-bit stacks on Wanda at no cost.** INT8 naive, FP8 naive and BnB INT8 [13] change the adjusted WER of Wanda alone by at most 0.31 pp in 49 of the 54 comparisons [26]. The five exceptions are Tiny INT8 naive at 10% (+0.91, interval against FP16 contains 0), Tiny FP8 at 50% (+1.53), Tiny BnB INT8 at 40% (+1.19), and Small INT8 naive and FP8 at 45% (-0.66 and -0.47, where the combined run is below Wanda alone, which is loop variation and not a gain).
+- **4-bit cost depends on the quantizer and the size.** BnB NF4 [14] adds +0.92 to +4.70 pp on Tiny, -0.82 to +1.53 on Base and -0.01 to +0.42 on Small; BnB FP4 adds +3.71 to +8.81 on Tiny, +0.02 to +2.82 on Base (excluding the two artifacts below) and +0.19 to +0.95 on Small. FP4 naive adds +7.62 to +38.90 on Tiny, +4.18 to +9.18 on Base and +1.99 to +3.36 on Small at every sparsity, including 10%, so its cost comes from the quantizer and not from the pruning.
+- **INT4 naive fails with Wanda at every sparsity.** It adds +182.49 to +839.04 pp on Tiny (hundreds of long outputs, so the adjusted value is unreliable at every sparsity), +14.68 to +51.79 on Base (also unreliable; the 45% run has an interval from -43.74 to +58.64) and +17.70 to +21.18 on Small, where the adjusted value is reliable and every interval excludes 0 (+17.93 to +21.24 against FP16). The cost is already present at 10% sparsity, so it comes from the quantizer [14]. The Week 19 group-wise runs show on MyST that most of the per-channel INT4 failure is a scale-granularity effect; group-wise INT4 was not run on CMU.
+- **Against FP16, the number of combined runs with an interval that excludes 0 is 36 of 42 on Tiny, 32 of 42 on Base and 19 of 42 on Small.** The 8-bit runs (INT8 naive, FP8 naive, BnB INT8) have intervals containing 0 up to 20% on Tiny and Base (twelve of 36 runs on the two models) and up to 45% on Small (all fifteen 8-bit runs from 10% to 45%, upper bound at most +2.41, BnB INT8 at 45%). On Small, BnB NF4 and BnB FP4 have intervals containing 0 up to 40% sparsity (upper bounds from +0.52 for NF4 at 10% to +2.20 for BnB FP4 at 40%) and are measurable at 45% (+1.15 and +1.36) and 50% (+1.98 and +2.51). No 4-bit combination on Tiny has an interval containing 0 (the smallest change is +0.94, NF4 at 20%); on Base only BnB NF4 at 10% (+0.38) does, apart from the artifacts and INT4 naive at 45% (interval -43.74 to +58.64, adjusted value unreliable).
+- **Base BnB FP4 + Wanda at 20% and 40% are artifacts of the correction, not gains.** Their adjusted WER of 8.29% and 9.80% is below the FP16 value of 11.60%, but the intervals run from -13.35 to +1.49 and from -12.36 to +3.26 (widths of 14.8 and 15.6 pp), they have 9 and 12 long outputs against 7, and their raw WER is 39.50% and 45.38%. The neighbouring runs at 10% and 30% cost +3.12 and +2.31 pp. Both are excluded from the operating points.
 
 #### Operating Points
 
@@ -3026,16 +3057,16 @@ Two criteria, both requiring a reliable adjusted estimate (not `*`), at most twi
 | Checkpoint | Criterion | Configuration | Adjusted WER | Change vs FP16 [95% CI] | Long outputs | Theoretical size (MB) | Reduction | Stored size (MB) |
 |---|---|---|---|---|---|---|---|---|
 | Tiny-EN-CMU | within +2 pp | BnB NF4 | 14.54% | +0.83 [+0.12, +1.51] | 11 | 18.0 | 75.0% | 48.4 |
-| Tiny-EN-CMU | no measurable loss | BnB INT8 | 13.52% | -0.19 [-0.39, +0.00] ns | 7 | 36.0 | 50.0% | 56.3 |
+| Tiny-EN-CMU | no measurable loss | INT8 naive + Wanda 0.20 | 13.59% | -0.12 [-0.52, +0.30] ns | 7 | 34.7 | 51.8% | 75.4 |
 | Base-EN-CMU | within +2 pp | BnB NF4 + Wanda 0.40 | 13.26% | +1.66 [+0.56, +2.69] | 13 | 32.5 | 76.5% | 75.5 |
 | Base-EN-CMU | no measurable loss | BnB NF4 | 11.96% | +0.36 [-0.12, +0.86] ns | 4 | 34.6 | 75.0% | 75.5 |
 | Small-EN-CMU | within +2 pp | BnB NF4 + Wanda 0.50 | 12.52% | +1.98 [+0.89, +3.10] | 4 | 92.2 | 80.0% | 177.6 |
 | Small-EN-CMU | no measurable loss | BnB NF4 + Wanda 0.40 | 11.31% | +0.77 [-0.18, +1.81] ns | 2 | 103.6 | 77.5% | 177.6 |
 
-At the same size as the Tiny "no measurable loss" entry, INT8 naive (+0.80, ns) and FP8 naive (-0.15, ns) also qualify. Base reaches 76.5% with Wanda 40% + NF4 for +1.66 pp, only 1.5 percentage points of reduction more than NF4 alone (75.0%, +0.36 pp). Pruning without quantization stays below 45% theoretical reduction: within +2 pp it reaches Wanda 30% on Tiny (55.5 MB, 22.9% smaller, +0.77), Wanda 40% on Base (93.2 MB, 32.7% smaller, +1.08) and Wanda 50% on Small (262.4 MB, 43.1% smaller, +1.55); Small at Wanda 45% (285.4 MB, 38.1% smaller, +1.16) is the only one of these whose interval contains 0.
+For Tiny, FP8 naive + Wanda 0.20 (+0.07 [-0.31, +0.48] ns, 1 long output) has the same theoretical size and also qualifies, as does BnB INT8 + Wanda 0.20 (+0.13 [-0.26, +0.59] ns, 7 long outputs, 34.7 MB theoretical and 56.3 MB stored), and BnB INT8 (36.0 MB, 50.0%, -0.19 ns) is the smallest stored checkpoint among the no-measurable-loss runs (56.3 MB against 75.4 MB for the simulated 8-bit runs). For Small, BnB FP4 + Wanda 0.40 (+0.97 [-0.06, +2.20] ns) ties with NF4 at 103.6 MB; the 8-bit runs stay within an interval containing 0 up to Wanda 45% (160.5 MB, 65.2% smaller, +0.50 for INT8, +0.69 for FP8 and +0.99 for BnB INT8, whose stored size is 272.1 MB). Base reaches 76.5% with Wanda 40% + NF4 for +1.66 pp, only 1.5 percentage points of reduction more than NF4 alone (75.0%, +0.36 pp). Pruning without quantization stays below 45% theoretical reduction: within +2 pp it reaches Wanda 30% on Tiny (55.5 MB, 22.9% smaller, +0.77), Wanda 40% on Base (93.2 MB, 32.7% smaller, +1.08) and Wanda 50% on Small (262.4 MB, 43.1% smaller, +1.55); Small at Wanda 45% (285.4 MB, 38.1% smaller, +1.16) is the only one of these whose interval contains 0.
 
 **Storage caveats.**
-- **A bitmask is expensive next to 4-bit weights.** A 1-bit mask adds 25% to a 4-bit weight, so pruning combined with 4-bit reduces size by a meaningful amount only from 40% sparsity [23]: at 30% the combined size is 19.0 MB (Tiny), 35.8 MB (Base) and 115.0 MB (Small) against 18.0, 34.6 and 115.3 MB for NF4 alone; at 40% it is 17.3, 32.5 and 103.6 MB.
+- **A bitmask is expensive next to 4-bit weights.** A 1-bit mask adds 25% to a 4-bit weight, so pruning combined with 4-bit reduces size by a meaningful amount only from 40% sparsity [23]: at 10% and 20% the combined size is larger than NF4 alone (22.5 and 20.8 MB on Tiny, 42.5 and 39.1 MB on Base, 137.6 and 126.3 MB on Small, against 18.0, 34.6 and 115.3 MB); at 30% it is 19.0, 35.8 and 115.0 MB; at 40% it is 17.3, 32.5 and 103.6 MB; at 45% and 50% it is 16.5 and 15.6 MB (Tiny), 30.7 and 29.1 MB (Base), 98.0 and 92.2 MB (Small).
 - **Stored size is far above theoretical size for BnB.** The stored BnB NF4 checkpoints are 48.4, 75.5 and 177.6 MB against 18.0, 34.6 and 115.3 MB theoretical, i.e. 32.8%, 45.5% and 61.5% smaller than FP16 rather than 75.0%. This is consistent with the token embedding (about 19.9M parameters, 38.0 MB in FP16 for Tiny) staying in FP16 and with zeros being stored densely. Naive and percentile quantization are simulated, so their stored size equals the FP16 size.
 
 #### Week 18 Key Findings
@@ -3047,8 +3078,8 @@ At the same size as the Tiny "no measurable loss" entry, INT8 naive (+0.80, ns) 
 5. **Magnitude-pruning collapse onset is identical to MyST** (Tiny 40%, Base 40%, Small 50%) [25], and an operating point needs both a near-baseline adjusted WER and a near-baseline long-output count (Base at 40% fails the second).
 6. **Wanda has no cliff** and keeps loops near baseline; it beats magnitude pruning wherever magnitude pruning collapses (all six pairs at 45% and 50%) and is not better at light sparsity on Base and Small [26].
 7. **The MyST size reversal at 40% does not reproduce** in the CMU-trained pair; raw reversals at 45% and 50% reflect Base's loop counts, and Base is ahead of Tiny in adjusted WER at every level under both methods.
-8. **Combined compression:** 8-bit adds no measurable cost to Wanda; NF4 cost shrinks with size (Tiny +1.6 to +3.3, Small +0.2 to +0.4 pp at 30 to 50%); Small tolerates Wanda 40% + NF4 with an interval containing 0 (103.6 MB, 77.5% smaller theoretically), and 50% within +2 pp (92.2 MB, 80.0%).
-9. **Theoretical size overstates the saving for small models:** the BnB NF4 checkpoint of Tiny is 32.8% smaller than FP16, not 75.0%, and a bitmask only pays off meaningfully next to 4-bit weights from 40% sparsity [23].
+8. **Combined compression (Wanda at 10 to 50% with seven quantizers, 126 runs):** 8-bit (INT8 naive, FP8 naive, BnB INT8) adds at most 0.31 pp to Wanda alone in 49 of 54 comparisons [26]; naive INT4 fails at every sparsity (+182.49 to +839.04 pp on Tiny, +14.68 to +51.79 on Base, +17.70 to +21.18 on Small) [14]; the NF4 cost shrinks with size (Tiny +0.92 to +4.70, Base -0.82 to +1.53, Small -0.01 to +0.42 pp) [14]; Small tolerates 8-bit + Wanda up to 45% (160.5 MB, 65.2% smaller theoretically) and NF4 or BnB FP4 + Wanda 40% with intervals containing 0 (103.6 MB, 77.5%), and reaches 80.0% within +2 pp (NF4 + Wanda 50%, 92.2 MB). Tiny has no 4-bit combination with an interval containing 0; its no-measurable-loss point is 8-bit + Wanda 20% (34.7 MB, 51.8%). Two Base BnB FP4 runs (Wanda 20% and 40%) fall below the FP16 value only through the loop correction and are excluded.
+9. **Theoretical size overstates the saving for small models:** the BnB NF4 checkpoint of Tiny is 32.8% smaller than FP16, not 75.0%, and a bitmask only pays off meaningfully next to 4-bit weights from 40% sparsity [23]; at 10% and 20% the combined 4-bit checkpoint is larger than NF4 alone.
 10. **Methodological:** the 1,320 test utterances are only 96 sentences, so utterance-level bootstrap intervals are too narrow; sentence resampling widens the Tiny baseline interval from 12.63-14.83 to 11.40-16.12 [27, 28]. Conclusions about differences below about 1 pp are limited to "measurable on this test set".
 11. **Cross-corpus summary:** fine-tuning on MyST gains 5.3 to 5.4 pp on MyST at every size but leaves the models worse than untuned on CMU Kids (adjusted +15.44, +6.94 and +0.78 pp for Tiny, Base and Small); training on CMU Kids gives adjusted WERs of 13.71%, 11.60% and 10.54%, close to the MyST in-domain 14.53%, 11.91% and 9.16% [1, 10, 20].
 
@@ -3100,19 +3131,46 @@ At the same size as the Tiny "no measurable loss" entry, INT8 naive (+0.80, ns) 
 
 | Method | WER (%) | Adjusted WER (%) | Adjusted change vs FP16 [95% CI] | Long outputs | Theoretical size (MB) | Stored size (MB) |
 |---|---|---|---|---|---|---|
+| INT8 naive + Wanda 0.10 | 38.92% | 14.58% | +0.87 [-0.08, +2.57] ns | 8 | 38.2 | 75.4 |
+| FP8 naive + Wanda 0.10 | 36.04% | 13.66% | -0.05 [-0.39, +0.27] ns | 6 | 38.2 | 75.4 |
+| INT4 naive + Wanda 0.10 | 2535.93% | 357.73% | +344.02 [+258.90, +439.67] * | 576 | 22.5 | 75.4 |
+| FP4 naive + Wanda 0.10 | 195.66% | 21.30% | +7.59 [+4.80, +10.83] | 44 | 22.5 | 75.4 |
+| BnB INT8 + Wanda 0.10 | 40.13% | 13.47% | -0.24 [-0.48, +0.01] ns | 7 | 38.2 | 56.3 |
+| BnB NF4 + Wanda 0.10 | 53.89% | 14.73% | +1.01 [+0.30, +1.85] | 12 | 22.5 | 48.4 |
+| BnB FP4 + Wanda 0.10 | 59.33% | 17.39% | +3.67 [+2.55, +4.92] | 12 | 22.5 | 48.4 |
+| INT8 naive + Wanda 0.20 | 36.49% | 13.59% | -0.12 [-0.52, +0.30] ns | 7 | 34.7 | 75.4 |
+| FP8 naive + Wanda 0.20 | 18.01% | 13.78% | +0.07 [-0.31, +0.48] ns | 1 | 34.7 | 75.4 |
+| INT4 naive + Wanda 0.20 | 2114.96% | 484.40% | +470.69 [+366.50, +578.84] * | 460 | 20.8 | 75.4 |
+| FP4 naive + Wanda 0.20 | 191.18% | 25.73% | +12.02 [+6.40, +19.55] | 42 | 20.8 | 75.4 |
+| BnB INT8 + Wanda 0.20 | 35.37% | 13.84% | +0.13 [-0.26, +0.59] ns | 7 | 34.7 | 56.3 |
+| BnB NF4 + Wanda 0.20 | 40.04% | 14.65% | +0.94 [+0.34, +1.52] | 9 | 20.8 | 48.4 |
+| BnB FP4 + Wanda 0.20 | 48.29% | 18.20% | +4.49 [+2.91, +6.58] | 10 | 20.8 | 48.4 |
 | INT8 naive + Wanda 0.30 | 37.48% | 14.68% | +0.97 [+0.40, +1.60] | 6 | 31.2 | 75.4 |
 | FP8 naive + Wanda 0.30 | 24.49% | 14.59% | +0.88 [+0.29, +1.48] | 3 | 31.2 | 75.4 |
+| INT4 naive + Wanda 0.30 | 1955.34% | 411.84% | +398.13 [+296.92, +502.35] * | 426 | 19.0 | 75.4 |
 | FP4 naive + Wanda 0.30 | 152.16% | 23.50% | +9.79 [+5.78, +16.44] | 35 | 19.0 | 75.4 |
+| BnB INT8 + Wanda 0.30 | 35.85% | 14.68% | +0.96 [+0.41, +1.51] | 5 | 31.2 | 56.3 |
 | BnB NF4 + Wanda 0.30 | 31.22% | 16.03% | +2.32 [+1.40, +3.27] | 6 | 19.0 | 48.4 |
 | BnB FP4 + Wanda 0.30 | 35.14% | 18.93% | +5.22 [+3.98, +6.58] | 4 | 19.0 | 48.4 |
 | INT8 naive + Wanda 0.40 | 50.37% | 16.70% | +2.99 [+1.76, +4.37] | 11 | 27.8 | 75.4 |
 | FP8 naive + Wanda 0.40 | 49.66% | 17.08% | +3.37 [+2.01, +4.97] | 10 | 27.8 | 75.4 |
+| INT4 naive + Wanda 0.40 | 2256.39% | 569.04% | +555.33 [+433.16, +687.64] * | 566 | 17.3 | 75.4 |
 | FP4 naive + Wanda 0.40 | 184.00% | 27.80% | +14.09 [+10.57, +18.48] | 42 | 17.3 | 75.4 |
+| BnB INT8 + Wanda 0.40 | 52.17% | 18.19% | +4.48 [+2.56, +7.12] | 11 | 27.8 | 56.3 |
 | BnB NF4 + Wanda 0.40 | 62.10% | 20.34% | +6.63 [+4.72, +8.85] | 15 | 17.3 | 48.4 |
 | BnB FP4 + Wanda 0.40 | 86.03% | 22.87% | +9.16 [+6.70, +11.87] | 19 | 17.3 | 48.4 |
+| INT8 naive + Wanda 0.45 | 69.42% | 19.19% | +5.48 [+3.57, +7.60] | 16 | 26.0 | 75.4 |
+| FP8 naive + Wanda 0.45 | 57.70% | 19.16% | +5.45 [+3.53, +7.54] | 15 | 26.0 | 75.4 |
+| INT4 naive + Wanda 0.45 | 2140.49% | 201.51% | +187.80 [+146.62, +231.98] * | 645 | 16.5 | 75.4 |
+| FP4 naive + Wanda 0.45 | 362.07% | 34.22% | +20.51 [+14.70, +27.35] | 78 | 16.5 | 75.4 |
+| BnB INT8 + Wanda 0.45 | 65.58% | 19.16% | +5.46 [+3.59, +7.60] | 17 | 26.0 | 56.3 |
+| BnB NF4 + Wanda 0.45 | 86.25% | 23.72% | +10.01 [+6.22, +16.37] | 19 | 16.5 | 48.4 |
+| BnB FP4 + Wanda 0.45 | 142.48% | 27.23% | +13.52 [+10.42, +16.84] | 33 | 16.5 | 48.4 |
 | INT8 naive + Wanda 0.50 | 144.67% | 28.08% | +14.37 [+9.59, +20.52] | 40 | 24.3 | 75.4 |
 | FP8 naive + Wanda 0.50 | 103.45% | 29.63% | +15.92 [+9.39, +25.59] | 28 | 24.3 | 75.4 |
+| INT4 naive + Wanda 0.50 | 2585.62% | 867.14% | +853.43 [+685.89, +1054.92] * | 552 | 15.6 | 75.4 |
 | FP4 naive + Wanda 0.50 | 843.33% | 67.00% | +53.29 [+36.23, +73.09] * | 196 | 15.6 | 75.4 |
+| BnB INT8 + Wanda 0.50 | 134.40% | 28.05% | +14.34 [+9.51, +20.42] | 34 | 24.3 | 56.3 |
 | BnB NF4 + Wanda 0.50 | 137.02% | 29.96% | +16.25 [+12.81, +20.04] | 39 | 15.6 | 48.4 |
 | BnB FP4 + Wanda 0.50 | 273.06% | 36.91% | +23.20 [+18.67, +28.18] | 89 | 15.6 | 48.4 |
 
@@ -3160,19 +3218,46 @@ At the same size as the Tiny "no measurable loss" entry, INT8 naive (+0.80, ns) 
 
 | Method | WER (%) | Adjusted WER (%) | Adjusted change vs FP16 [95% CI] | Long outputs | Theoretical size (MB) | Stored size (MB) |
 |---|---|---|---|---|---|---|
+| INT8 naive + Wanda 0.10 | 50.38% | 11.87% | +0.27 [-0.10, +0.74] ns | 10 | 72.8 | 122.0 |
+| FP8 naive + Wanda 0.10 | 58.40% | 11.74% | +0.14 [-0.19, +0.52] ns | 11 | 72.8 | 122.0 |
+| INT4 naive + Wanda 0.10 | 1599.95% | 62.67% | +51.07 [+37.13, +66.65] * | 463 | 42.5 | 122.0 |
+| FP4 naive + Wanda 0.10 | 158.94% | 18.62% | +7.02 [+3.38, +12.68] | 34 | 42.5 | 122.0 |
+| BnB INT8 + Wanda 0.10 | 46.76% | 11.95% | +0.35 [-0.01, +0.80] ns | 9 | 72.8 | 96.5 |
+| BnB NF4 + Wanda 0.10 | 28.83% | 11.98% | +0.38 [-0.02, +0.81] ns | 4 | 42.5 | 75.5 |
+| BnB FP4 + Wanda 0.10 | 21.79% | 14.72% | +3.12 [+0.53, +8.43] | 2 | 42.5 | 75.5 |
+| INT8 naive + Wanda 0.20 | 44.17% | 11.87% | +0.26 [-0.23, +0.79] ns | 9 | 66.0 | 122.0 |
+| FP8 naive + Wanda 0.20 | 58.48% | 11.89% | +0.29 [-0.17, +0.85] ns | 11 | 66.0 | 122.0 |
+| INT4 naive + Wanda 0.20 | 1511.33% | 62.20% | +50.60 [+37.00, +65.98] * | 426 | 39.1 | 122.0 |
+| FP4 naive + Wanda 0.20 | 144.22% | 16.53% | +4.93 [+3.29, +7.08] | 31 | 39.1 | 122.0 |
+| BnB INT8 + Wanda 0.20 | 44.23% | 11.77% | +0.17 [-0.24, +0.63] ns | 9 | 66.0 | 96.5 |
+| BnB NF4 + Wanda 0.20 | 37.14% | 12.88% | +1.28 [+0.18, +3.00] | 6 | 39.1 | 75.5 |
+| BnB FP4 + Wanda 0.20 | 39.50% | 8.29% | -3.31 [-13.35, +1.49] ns | 9 | 39.1 | 75.5 |
 | INT8 naive + Wanda 0.30 | 36.76% | 12.23% | +0.62 [+0.10, +1.23] | 7 | 59.4 | 122.0 |
 | FP8 naive + Wanda 0.30 | 34.63% | 12.24% | +0.64 [+0.02, +1.32] | 6 | 59.4 | 122.0 |
+| INT4 naive + Wanda 0.30 | 1440.07% | 64.11% | +52.51 [+39.07, +68.80] * | 429 | 35.8 | 122.0 |
 | FP4 naive + Wanda 0.30 | 99.99% | 17.30% | +5.69 [+3.66, +8.37] | 22 | 35.8 | 122.0 |
+| BnB INT8 + Wanda 0.30 | 33.87% | 12.32% | +0.72 [+0.16, +1.38] | 7 | 59.4 | 96.5 |
 | BnB NF4 + Wanda 0.30 | 51.17% | 13.37% | +1.77 [+0.50, +3.48] | 10 | 35.8 | 75.5 |
 | BnB FP4 + Wanda 0.30 | 39.22% | 13.92% | +2.31 [+0.79, +4.78] | 8 | 35.8 | 75.5 |
 | INT8 naive + Wanda 0.40 | 68.60% | 12.85% | +1.24 [+0.20, +2.34] | 16 | 52.7 | 122.0 |
 | FP8 naive + Wanda 0.40 | 51.88% | 12.84% | +1.24 [+0.22, +2.24] | 11 | 52.7 | 122.0 |
+| INT4 naive + Wanda 0.40 | 1384.88% | 49.22% | +37.61 [+10.92, +59.24] * | 456 | 32.5 | 122.0 |
 | FP4 naive + Wanda 0.40 | 138.14% | 17.13% | +5.53 [+3.45, +7.82] | 36 | 32.5 | 122.0 |
+| BnB INT8 + Wanda 0.40 | 62.70% | 12.70% | +1.11 [+0.11, +2.08] | 14 | 52.7 | 96.5 |
 | BnB NF4 + Wanda 0.40 | 58.40% | 13.26% | +1.66 [+0.56, +2.69] | 13 | 32.5 | 75.5 |
 | BnB FP4 + Wanda 0.40 | 45.38% | 9.80% | -1.80 [-12.36, +3.26] ns | 12 | 32.5 | 75.5 |
+| INT8 naive + Wanda 0.45 | 45.19% | 15.56% | +3.96 [+1.95, +7.24] | 9 | 49.3 | 122.0 |
+| FP8 naive + Wanda 0.45 | 44.94% | 15.41% | +3.81 [+1.70, +7.05] | 9 | 49.3 | 122.0 |
+| INT4 naive + Wanda 0.45 | 1595.31% | 30.17% | +18.57 [-43.74, +58.64] ns * | 516 | 30.7 | 122.0 |
+| FP4 naive + Wanda 0.45 | 188.00% | 19.67% | +8.06 [+5.49, +11.08] | 50 | 30.7 | 122.0 |
+| BnB INT8 + Wanda 0.45 | 52.37% | 15.60% | +4.00 [+1.94, +7.29] | 10 | 49.3 | 96.5 |
+| BnB NF4 + Wanda 0.45 | 56.93% | 14.67% | +3.06 [+1.88, +4.21] | 14 | 30.7 | 75.5 |
+| BnB FP4 + Wanda 0.45 | 46.59% | 15.51% | +3.91 [+2.73, +5.15] | 12 | 30.7 | 75.5 |
 | INT8 naive + Wanda 0.50 | 40.37% | 15.56% | +3.95 [+2.65, +5.29] | 8 | 45.9 | 122.0 |
 | FP8 naive + Wanda 0.50 | 42.62% | 15.52% | +3.92 [+2.55, +5.32] | 9 | 45.9 | 122.0 |
+| INT4 naive + Wanda 0.50 | 1690.39% | 48.29% | +36.69 [+21.76, +49.64] * | 495 | 29.1 | 122.0 |
 | FP4 naive + Wanda 0.50 | 138.95% | 24.56% | +12.95 [+9.09, +17.80] | 38 | 29.1 | 122.0 |
+| BnB INT8 + Wanda 0.50 | 37.08% | 15.46% | +3.86 [+2.53, +5.19] | 7 | 45.9 | 96.5 |
 | BnB NF4 + Wanda 0.50 | 64.98% | 16.91% | +5.30 [+3.76, +6.97] | 17 | 29.1 | 75.5 |
 | BnB FP4 + Wanda 0.50 | 41.12% | 17.49% | +5.89 [+4.08, +7.75] | 12 | 29.1 | 75.5 |
 
@@ -3220,21 +3305,166 @@ At the same size as the Tiny "no measurable loss" entry, INT8 naive (+0.80, ns) 
 
 | Method | WER (%) | Adjusted WER (%) | Adjusted change vs FP16 [95% CI] | Long outputs | Theoretical size (MB) | Stored size (MB) |
 |---|---|---|---|---|---|---|
+| INT8 naive + Wanda 0.10 | 14.78% | 10.57% | +0.03 [-0.24, +0.28] ns | 1 | 239.8 | 310.5 |
+| FP8 naive + Wanda 0.10 | 27.55% | 10.59% | +0.05 [-0.11, +0.21] ns | 4 | 239.8 | 310.5 |
+| INT4 naive + Wanda 0.10 | 154.97% | 31.78% | +21.24 [+15.46, +28.51] | 37 | 137.6 | 310.5 |
+| FP4 naive + Wanda 0.10 | 49.38% | 12.61% | +2.07 [+0.99, +3.15] | 11 | 137.6 | 310.5 |
+| BnB INT8 + Wanda 0.10 | 25.38% | 10.61% | +0.08 [-0.15, +0.27] ns | 5 | 239.8 | 272.1 |
+| BnB NF4 + Wanda 0.10 | 14.84% | 10.59% | +0.05 [-0.48, +0.52] ns | 1 | 137.6 | 177.6 |
+| BnB FP4 + Wanda 0.10 | 19.36% | 10.90% | +0.37 [-0.26, +0.94] ns | 2 | 137.6 | 177.6 |
+| INT8 naive + Wanda 0.20 | 19.28% | 10.81% | +0.27 [-0.21, +0.72] ns | 2 | 217.1 | 310.5 |
+| FP8 naive + Wanda 0.20 | 14.84% | 10.59% | +0.05 [-0.48, +0.53] ns | 1 | 217.1 | 310.5 |
+| INT4 naive + Wanda 0.20 | 144.06% | 30.27% | +19.74 [+14.83, +25.43] | 33 | 126.3 | 310.5 |
+| FP4 naive + Wanda 0.20 | 52.57% | 12.65% | +2.11 [+1.02, +3.19] | 13 | 126.3 | 310.5 |
+| BnB INT8 + Wanda 0.20 | 14.82% | 10.57% | +0.04 [-0.51, +0.56] ns | 1 | 217.1 | 272.1 |
+| BnB NF4 + Wanda 0.20 | 15.00% | 10.75% | +0.21 [-0.44, +0.82] ns | 1 | 126.3 | 177.6 |
+| BnB FP4 + Wanda 0.20 | 23.85% | 11.15% | +0.62 [-0.17, +1.41] ns | 3 | 126.3 | 177.6 |
 | INT8 naive + Wanda 0.30 | 15.11% | 10.87% | +0.33 [-0.32, +1.02] ns | 1 | 194.5 | 310.5 |
 | FP8 naive + Wanda 0.30 | 12.33% | 10.94% | +0.40 [-0.17, +0.99] ns | 1 | 194.5 | 310.5 |
+| INT4 naive + Wanda 0.30 | 101.17% | 28.46% | +17.93 [+13.96, +22.08] | 24 | 115.0 | 310.5 |
 | FP4 naive + Wanda 0.30 | 47.04% | 12.80% | +2.26 [+1.19, +3.32] | 10 | 115.0 | 310.5 |
+| BnB INT8 + Wanda 0.30 | 16.39% | 10.74% | +0.20 [-0.51, +1.02] ns | 2 | 194.5 | 272.1 |
 | BnB NF4 + Wanda 0.30 | 15.20% | 10.96% | +0.42 [-0.37, +1.29] ns | 1 | 115.0 | 177.6 |
 | BnB FP4 + Wanda 0.30 | 11.40% | 11.40% | +0.86 [-0.01, +1.93] ns | 0 | 115.0 | 177.6 |
 | INT8 naive + Wanda 0.40 | 15.31% | 11.07% | +0.53 [-0.32, +1.57] ns | 1 | 171.7 | 310.5 |
 | FP8 naive + Wanda 0.40 | 23.73% | 11.07% | +0.53 [-0.36, +1.58] ns | 3 | 171.7 | 310.5 |
+| INT4 naive + Wanda 0.40 | 93.56% | 30.02% | +19.48 [+14.58, +24.69] | 23 | 103.6 | 310.5 |
 | FP4 naive + Wanda 0.40 | 30.79% | 14.02% | +3.49 [+2.14, +4.84] | 6 | 103.6 | 310.5 |
+| BnB INT8 + Wanda 0.40 | 19.59% | 11.14% | +0.61 [-0.20, +1.63] ns | 2 | 171.7 | 272.1 |
 | BnB NF4 + Wanda 0.40 | 16.17% | 11.31% | +0.77 [-0.18, +1.81] ns | 2 | 103.6 | 177.6 |
 | BnB FP4 + Wanda 0.40 | 19.93% | 11.51% | +0.97 [-0.06, +2.20] ns | 2 | 103.6 | 177.6 |
+| INT8 naive + Wanda 0.45 | 23.75% | 11.04% | +0.50 [-0.61, +1.67] ns | 3 | 160.5 | 310.5 |
+| FP8 naive + Wanda 0.45 | 21.02% | 11.23% | +0.69 [-0.38, +1.85] ns | 3 | 160.5 | 310.5 |
+| INT4 naive + Wanda 0.45 | 87.89% | 31.15% | +20.62 [+15.98, +25.64] | 20 | 98.0 | 310.5 |
+| FP4 naive + Wanda 0.45 | 26.47% | 14.53% | +4.00 [+2.47, +5.63] | 4 | 98.0 | 310.5 |
+| BnB INT8 + Wanda 0.45 | 27.99% | 11.53% | +0.99 [-0.22, +2.41] ns | 4 | 160.5 | 272.1 |
+| BnB NF4 + Wanda 0.45 | 20.78% | 11.69% | +1.15 [+0.06, +2.41] | 4 | 98.0 | 177.6 |
+| BnB FP4 + Wanda 0.45 | 13.97% | 11.89% | +1.36 [+0.26, +2.57] | 1 | 98.0 | 177.6 |
 | INT8 naive + Wanda 0.50 | 15.00% | 11.85% | +1.31 [+0.21, +2.40] | 1 | 148.9 | 310.5 |
 | FP8 naive + Wanda 0.50 | 13.21% | 12.11% | +1.58 [+0.52, +2.63] | 2 | 148.9 | 310.5 |
+| INT4 naive + Wanda 0.50 | 128.94% | 31.56% | +21.02 [+15.89, +27.29] | 47 | 92.2 | 310.5 |
 | FP4 naive + Wanda 0.50 | 36.34% | 15.45% | +4.91 [+3.29, +6.66] | 8 | 92.2 | 310.5 |
+| BnB INT8 + Wanda 0.50 | 12.57% | 12.04% | +1.50 [+0.44, +2.59] | 1 | 148.9 | 272.1 |
 | BnB NF4 + Wanda 0.50 | 26.84% | 12.52% | +1.98 [+0.89, +3.10] | 4 | 92.2 | 177.6 |
 | BnB FP4 + Wanda 0.50 | 18.69% | 13.04% | +2.51 [+1.32, +3.73] | 4 | 92.2 | 177.6 |
+
+### ✅ Week 19 | MyST: Loop Statistics, Group-Wise 4-bit and Tied-Embedding Controls
+
+**Purpose:** Three questions about the MyST results of Weeks 8 to 15 were open. First, corpus WER of a looping configuration mostly measures how long the loop is, so it does not separate how often a model fails from how badly. Second, naive INT4 and FP4 use one scale per output channel while BnB NF4 and FP4 use blocks of 64 weights [14], so the 4-bit gap between them mixes number format with scale granularity. Third, Whisper ties `proj_out` to the decoder token embedding, and the size figures counted the tied V x d matrix as compressed while the evaluated models left the input embedding in FP16. Week 19 adds one control for each. No new checkpoints were trained and no earlier result changed.
+
+**Scope:** 307 MyST result files re-analysed for loop statistics, 36 new group-wise 4-bit runs (4 checkpoints x INT4, FP4, NF4 x group sizes 32, 64 and 128, dense, no pruning) and 7 new runs with the tied embedding quantized (4 with per-channel INT8 or INT4 and Wanda, 3 dense group-wise runs on Tiny-EN-ours). Every run uses the standard MyST test protocol (3,972 concatenated chunks, beam 5, English normaliser [10]). Each configuration was run once, so there are no intervals.
+
+#### Methods
+
+- **Loop statistics** (`myst_loop_median_analysis.py`) read the normalised prediction files that scripts 18, 21, 22 and 24 already write, so no model was re-run. A loop is the same word repeated at least 20 times in a row, the extreme-repetition criterion of the audit above [21]. Per run the script reports the median and 90th-percentile per-utterance WER, the corpus WER after dropping loop utterances, the share of utterances that loop, the mean number of extra words in a looping output, and the share of all word errors that sit in looping outputs. The denominator is all 3,972 chunks, whereas the Repetition-Loop Audit (MyST) above counts only mismatched chunks.
+- **Group-wise quantization** (`18_kid_whisper_ptq_groupwise.py`) stores one FP16 absmax scale per block of g consecutive input weights in each output row and rounds to the nearest level of the format: 15-level INT4, FP4 E2M1, or the NF4 table [14]. It quantizes every `nn.Linear` with at least 256 weights, including `proj_out`, and uses no calibration data. The scales cost 16/g bits per weight (0.5, 0.25 and 0.125 bits at g = 32, 64 and 128).
+- **Tied-embedding quantization** (`--quantize_embedding` in scripts 18 and 24) copies the dequantized `proj_out` weight into `decoder.embed_tokens`, so the tied matrix is quantized for both of its uses. Result files carry an `_embq` suffix.
+- **Size accounting** uses the formula of the Metrics section, S = 2 N_np + (1 - r) N_p b/8 + N_p/8 bytes, with the parameter counts recomputed from the Whisper architectures [10] (Tiny 37,760,256, Base 72,593,408, Small 241,734,144 and Medium 763,856,896 parameters). The conservative size adds 2 V d bytes for a separate FP16 embedding table, V = 51,864 [23].
+
+#### Loop Frequency and Severity (Magnitude vs Wanda, Tiny-EN-ours and Base-EN-ours)
+
+| Pruning | Sparsity | Model | Corpus WER (%) | Median utt. WER (%) | WER without loop utts (%) | Loop utts (%) | Extra words per loop utt | Loop share of errors (%) |
+|---|---|---|---|---|---|---|---|---|
+| Magnitude | 40% | Tiny | 146.23 | 58.82 | 85.70 | 10.95 | 276 | 48.2 |
+| Magnitude | 40% | Base | 349.83 | 89.66 | 126.89 | 33.38 | 358 | 77.0 |
+| Magnitude | 45% | Tiny | 395.55 | 183.94 | 193.78 | 45.34 | 269 | 74.2 |
+| Magnitude | 45% | Base | 750.64 | 790.91 | 206.79 | 81.07 | 385 | 95.5 |
+| Magnitude | 50% | Tiny | 421.55 | 217.39 | 165.15 | 62.09 | 230 | 87.0 |
+| Magnitude | 50% | Base | 731.20 | 787.50 | 101.56 | 78.83 | 391 | 97.6 |
+| Wanda | 40% | Tiny | 22.56 | 14.89 | 18.48 | 0.76 | 248 | 18.6 |
+| Wanda | 40% | Base | 14.62 | 10.23 | 13.60 | 0.18 | 256 | 7.1 |
+| Wanda | 45% | Tiny | 36.75 | 20.37 | 27.10 | 1.71 | 258 | 27.5 |
+| Wanda | 45% | Base | 18.33 | 13.16 | 16.06 | 0.35 | 296 | 12.7 |
+| Wanda | 50% | Tiny | 114.12 | 36.36 | 59.60 | 8.51 | 306 | 52.5 |
+| Wanda | 50% | Base | 26.65 | 20.00 | 22.93 | 0.63 | 265 | 14.5 |
+
+#### Median and Loop Share at the Paper Operating Points
+
+| Model | Configuration | Corpus WER (%) | Median utt. WER (%) | P90 utt. WER (%) | Loop utts (n) | Loop utts (%) |
+|---|---|---|---|---|---|---|
+| Tiny | FP16 | 14.53 | 10.26 | 28.88 | 12 | 0.30 |
+| Base | FP16 | 11.91 | 8.33 | 25.00 | 8 | 0.20 |
+| Small | FP16 | 9.16 | 6.06 | 22.64 | 2 | 0.05 |
+| Medium | FP16 | 8.94 | 5.88 | 21.95 | 2 | 0.05 |
+| Tiny | INT8 naive + Wanda 0.30 | 15.04 | 11.52 | 30.30 | 7 | 0.18 |
+| Tiny | BnB NF4 + Wanda 0.10 | 16.46 | 11.91 | 31.48 | 15 | 0.38 |
+| Base | INT8 naive + Wanda 0.30 | 12.69 | 8.82 | 25.64 | 7 | 0.18 |
+| Base | BnB NF4 + Wanda 0.30 | 13.51 | 9.80 | 27.27 | 6 | 0.15 |
+| Small | INT8 naive + Wanda 0.45 | 10.33 | 7.14 | 23.26 | 6 | 0.15 |
+| Small | BnB NF4 + Wanda 0.45 | 10.74 | 7.46 | 23.58 | 7 | 0.18 |
+| Medium | INT8 naive + Wanda 0.45 | 9.63 | 6.38 | 22.35 | 8 | 0.20 |
+| Medium | BnB NF4 + Wanda 0.45 | 9.89 | 6.56 | 22.41 | 9 | 0.23 |
+
+#### Group-Wise 4-bit (dense, WER %)
+
+Per-channel values are the naive INT4 and FP4 runs of Weeks 8 to 10, and the BnB column is BnB NF4 (for the NF4 rows) and BnB FP4 (for the FP4 rows).
+
+| Model (FP16 WER %) | Format | Per-channel | Group 32 | Group 64 | Group 128 | BnB (block 64) |
+|---|---|---|---|---|---|---|
+| Tiny (14.53) | INT4 | 611.04 | 18.37 | 24.05 | 46.62 | n/a |
+| Tiny (14.53) | FP4 | 30.96 | 18.98 | 18.30 | 23.83 | 20.50 |
+| Tiny (14.53) | NF4 | n/a | 18.42 | 18.06 | 20.92 | 16.60 |
+| Base (11.91) | INT4 | 578.50 | 13.48 | 18.05 | 22.31 | n/a |
+| Base (11.91) | FP4 | 42.08 | 12.92 | 13.89 | 15.34 | 15.74 |
+| Base (11.91) | NF4 | n/a | 13.32 | 13.04 | 14.27 | 12.82 |
+| Small (9.16) | INT4 | 24.81 | 9.61 | 10.05 | 9.96 | n/a |
+| Small (9.16) | FP4 | 12.33 | 9.82 | 9.66 | 10.23 | 9.29 |
+| Small (9.16) | NF4 | n/a | 9.53 | 9.48 | 9.65 | 9.42 |
+| Medium (8.94) | INT4 | 9.20 | 9.18 | 9.00 | 9.11 | n/a |
+| Medium (8.94) | FP4 | 9.22 | 9.28 | 9.34 | 8.95 | 8.93 |
+| Medium (8.94) | NF4 | n/a | 9.32 | 9.62 | 9.33 | 9.19 |
+
+| Model | FP16 WER (%) | Best group-wise 4-bit setting | WER (%) | Cost over FP16 (pp) |
+|---|---|---|---|---|
+| Tiny | 14.53 | NF4 group 64 | 18.06 | +3.53 |
+| Base | 11.91 | FP4 group 32 | 12.92 | +1.01 |
+| Small | 9.16 | NF4 group 64 | 9.48 | +0.32 |
+| Medium | 8.94 | FP4 group 128 | 8.95 | +0.01 |
+
+#### Tied-Embedding Quantization
+
+| Model | Quantizer | Wanda sparsity | WER, embedding not quantized (%) | WER, embedding quantized (%) | Wanda only (%) | Theoretical reduction (%) |
+|---|---|---|---|---|---|---|
+| Tiny | INT8 naive | 30% | 15.04 | 15.31 | 15.07 | 56.64 |
+| Small | INT8 naive | 45% | 10.33 | 10.38 | 10.41 | 65.20 |
+| Tiny | INT4 naive (per-channel) | 10% | 616.05 | 588.21 | 14.73 | 68.72 |
+| Small | INT4 naive (per-channel) | 45% | 26.79 | 276.42 | 10.41 | 78.75 |
+
+The three dense group-wise runs on Tiny-EN-ours below quantize the tied matrix with the same group size and format as the rest of the model (no pruning).
+
+| Format | Group size | Embedding FP16 (%) | Embedding quantized (%) | Increase (pp) | Cost over FP16 with embedding quantized (pp) |
+|---|---|---|---|---|---|
+| INT4 | 32 | 18.37 | 22.79 | 4.42 | 8.26 |
+| FP4 | 64 | 18.30 | 20.41 | 2.11 | 5.88 |
+| NF4 | 64 | 18.06 | 20.10 | 2.04 | 5.57 |
+
+#### Size Under Two Accountings
+
+| Model | Configuration | Reduction, paper convention (%) | Reduction, with an extra FP16 embedding table (%) |
+|---|---|---|---|
+| Tiny | INT8 naive + Wanda 0.30 | 56.7 | 3.9 |
+| Tiny | BnB NF4 + Wanda 0.10 | 68.7 | 16.0 |
+| Base | INT8 naive + Wanda 0.30 | 57.1 | 20.6 |
+| Base | BnB NF4 + Wanda 0.30 | 74.2 | 37.6 |
+| Small | INT8 naive + Wanda 0.45 | 65.2 | 48.8 |
+| Small | BnB NF4 + Wanda 0.45 | 78.8 | 62.3 |
+| Medium | INT8 naive + Wanda 0.45 | 65.7 | 58.8 |
+| Medium | BnB NF4 + Wanda 0.45 | 79.4 | 72.4 |
+
+The paper convention values are recomputed from the formula with the nominal sparsity. The paper reports 68.8% for Tiny with BnB NF4 and Wanda 10% because its sizes are rounded to 0.1 MB (22.5 against 72.0 MB); the unrounded formula gives 68.7%.
+
+#### Week 19 Key Findings
+
+1. **The size reversal is about how often and how badly the models loop.** At 45% magnitude sparsity 81.07% of Base test utterances loop against 45.34% for Tiny, the median utterance WER is 790.91% against 183.94%, and a looping Base output carries 385 extra words against 269 [21]. The same ordering holds at 40% (33.38% against 10.95% loop utterances) and 50% (78.83% against 62.09%). Under Wanda at 45% the order reverses: 0.35% of Base and 1.71% of Tiny utterances loop, with medians of 13.16% and 20.37% [26].
+2. **Loops are the main failure but not the only one.** Dropping the looping utterances still leaves 206.79% WER for Base and 193.78% for Tiny at 45% magnitude sparsity.
+3. **The earlier loop shares use a different denominator.** The 93.1% (Base) and 62.1% (Tiny) at 45% in the Repetition-Loop Audit are shares of mismatched chunks. The shares in this section are shares of all 3,972 chunks, and each set should be quoted with its own denominator.
+4. **At the paper operating points the median stays close to the FP16 median.** The eight configurations differ from their FP16 median by 0.49 to 1.65 pp, and at most 0.38% of their utterances loop. Corpus WER and median WER therefore tell the same story wherever a configuration is usable.
+5. **Most of the naive INT4 failure was scale granularity.** Per-channel INT4 gives 611.04% on Tiny and 578.50% on Base; with groups of 32 it gives 18.37% and 13.48% [14]. On Small it falls from 24.81% to 9.61%, and on Medium it is 9.20% per channel and 9.18% at group 32 (FP16 8.94%).
+6. **The 4-bit cost still shrinks with model size at matched granularity.** The best of the nine group-wise settings costs 3.53 pp on Tiny, 1.01 pp on Base, 0.32 pp on Small and 0.01 pp on Medium over FP16.
+7. **Format matters at coarse groups and fades with size.** At group 128 INT4 exceeds NF4 by 25.70 pp on Tiny, 8.04 pp on Base and 0.31 pp on Small, and is 0.22 pp below NF4 on Medium.
+8. **Group-wise NF4 at group 64 trails BnB NF4 by 1.46, 0.22, 0.06 and 0.43 pp** on Tiny, Base, Small and Medium. BnB leaves the tied output matrix in FP16 while the group-wise script quantizes it, but the Medium difference does not follow the embedding share of the weights (52.7%, 36.6%, 16.5% and 7.0%), so the gap is not attributed to it.
+9. **Quantizing the tied embedding is nearly free at 8 bits and costly at 4 bits.** INT8 raises WER from 15.04% to 15.31% on Tiny (Wanda 30%) and from 10.33% to 10.38% on Small (Wanda 45%). Per-channel INT4 on Small (Wanda 45%) goes from 26.79% to 276.42%. Tiny with per-channel INT4 collapses with and without it (616.05% and 588.21%), so that pair says nothing about the embedding. At group-wise 4 bits the cost on Tiny-EN-ours is not small: quantizing the tied matrix adds 4.42 pp for INT4 with g = 32, 2.11 pp for FP4 and 2.04 pp for NF4 with g = 64, so the best of these three settings costs 5.57 pp over FP16 (NF4, g = 64) instead of 3.53 pp.
+10. **The size figures depend on the embedding.** Adding a separate FP16 embedding table lowers the INT8 reductions from 56.7% to 3.9% (Tiny, Wanda 30%), 57.1% to 20.6% (Base, Wanda 30%), 65.2% to 48.8% (Small, Wanda 45%) and 65.7% to 58.8% (Medium, Wanda 45%), and the NF4 reductions from 68.7% to 16.0% (Tiny, Wanda 10%), 74.2% to 37.6% (Base, Wanda 30%), 78.8% to 62.3% (Small, Wanda 45%) and 79.4% to 72.4% (Medium, Wanda 45%). The gap is largest for Tiny, whose embedding is 52.7% of its weights. For INT8 the paper convention is reachable by storing the tied matrix once as an INT8 table, at the WER cost in finding 9 [23]. For 4-bit quantizers the tied matrix costs a further 2.04 to 4.42 pp on Tiny-EN-ours (dense), and its combination with pruning was not run.
 
 ---
 
@@ -3253,7 +3483,8 @@ At the same size as the Tiny "no measurable loss" entry, INT8 naive (+0.80, ns) 
 | Week 15 | Combined Wanda pruning + quantization, 228 configurations: four English-only checkpoints x seven methods x six sparsities (168, the paper subset) plus Tiny-EN-Dutta and Small-multilingual x five methods x six sparsities (60). Interaction is checkpoint- and method-dependent: INT8 naive and BnB-INT8 never compound across the paper subset, BnB NF4 is the best 4-bit method, and BnB FP4 on Tiny-EN-Dutta compounds severely at all six sparsities. Documented: naive/pct quantization orphans Whisper's tied input/output embedding while bitsandbytes does not; operating points under a +2 pp budget (57-79% theoretical reduction) and a repetition-loop audit of the failures. | ✅ Done |
 | Week 16 | Cross-corpus validation on CMU Kids [20] (licensed dataset, all 6 checkpoints): quantization, Wanda pruning (10-40%), and combined settings, 180 results in the initial batch. The training-recipe reversal replicates and sharpens into a mechanistic finding (decoder repetition-loop amplification). Parameter-count correction: Tiny-EN-ours/Dutta confirmed exactly identical (37.76M each). The INT8-compounding and FP4/NF4 findings are restated after the Week 17 audit. | ✅ Done |
 | Week 17 | CMU Kids: magnitude pruning (36 results) and Wanda at 45% and 50% (12 results), 228 CMU results in total. Collapse onset is identical on both corpora for all six checkpoints; the Base-EN-ours vs Tiny-EN-ours reversal under magnitude pruning replicates and Wanda removes it on both. Outlier audit: CMU utterances average 8 words, so one looping output adds up to about 3.5 pp; raw CMU baselines are inflated (8 long outputs are 48% of Small-multilingual's 37.83%), INT8 compounding falls from 5 of 12 comparisons to 1 of 12, and the FP4/NF4 flip for Base-EN-ours becomes a tie. | ✅ Done |
-| Week 18 | CMU Kids with CMU-trained checkpoints [20]: the shipped Kaldi split leaks (98.4% of test text occurs in training), so a sentence-disjoint split was built (2,893 train, 359 dev, 1,320 test utterances; 10 held-out speakers). tiny.en, base.en and small.en were fine-tuned on it (checkpoint chosen by dev loss; best epoch 0.75 for all three) and the quantization, magnitude, Wanda and combined studies were repeated: 114 compressed-model results plus 12 FP16 evaluations, with sentence-clustered paired bootstrap intervals [27, 28]. Fine-tuning improves adjusted WER by 4.1 to 8.4 pp over the untuned models, while raw WER rises because of looping outputs. 8-bit quantization is lossless at every size; BnB NF4 costs 0.83, 0.36 and 0.19 pp on Tiny, Base and Small; magnitude-pruning collapse onset matches MyST (40%, 40%, 50%) [25]; Wanda has no cliff [26]; within +2 pp the checkpoints reach 75.0% (Tiny, NF4), 76.5% (Base, NF4 + Wanda 40%) and 80.0% (Small, NF4 + Wanda 50%) theoretical reduction, with a stored-size caveat for BnB checkpoints. A cross-corpus table sets the MyST, zero-shot-transfer and CMU-trained FP16 baselines side by side [1, 10, 20]. | ✅ Done |
+| Week 18 | CMU Kids with CMU-trained checkpoints [20]: the shipped Kaldi split leaks (98.4% of test text occurs in training), so a sentence-disjoint split was built (2,893 train, 359 dev, 1,320 test utterances; 10 held-out speakers). tiny.en, base.en and small.en were fine-tuned on it (checkpoint chosen by dev loss; best epoch 0.75 for all three) and the quantization, magnitude, Wanda and combined studies were repeated: 195 compressed-model results (combined runs use seven quantizers, including BnB INT8 and naive INT4) plus 12 FP16 evaluations, with sentence-clustered paired bootstrap intervals [27, 28]. Fine-tuning improves adjusted WER by 4.1 to 8.4 pp over the untuned models, while raw WER rises because of looping outputs. 8-bit quantization is lossless at every size; BnB NF4 costs 0.83, 0.36 and 0.19 pp on Tiny, Base and Small; magnitude-pruning collapse onset matches MyST (40%, 40%, 50%) [25]; Wanda has no cliff [26]; within +2 pp the checkpoints reach 75.0% (Tiny, NF4), 76.5% (Base, NF4 + Wanda 40%) and 80.0% (Small, NF4 + Wanda 50%) theoretical reduction, and without measurable loss 51.8% (Tiny, INT8 naive + Wanda 20%), 75.0% (Base, NF4) and 77.5% (Small, NF4 + Wanda 40%), with a stored-size caveat for BnB checkpoints. A cross-corpus table sets the MyST, zero-shot-transfer and CMU-trained FP16 baselines side by side [1, 10, 20]. | ✅ Done |
+| Week 19 | MyST controls: loop statistics, group-wise 4-bit and tied-embedding quantization [14, 21]. Per-utterance loop frequency and median WER for all 307 MyST results show that the Base-over-Tiny size reversal under magnitude pruning is both more frequent (81.07% against 45.34% looping utterances at 45%) and more severe (median 790.91% against 183.94%), and that Wanda reverses it [26]. Group-wise INT4, FP4 and NF4 at group sizes 32, 64 and 128 on all four checkpoints (36 runs) show that most of the naive INT4 failure is scale granularity (Tiny 611.04% per-channel against 18.37% at group 32), and that the best 4-bit setting costs 3.53, 1.01, 0.32 and 0.01 pp on Tiny, Base, Small and Medium. Quantizing the tied embedding costs 0.27 pp (Tiny) and 0.05 pp (Small) at 8 bits but breaks per-channel INT4 on Small (26.79% to 276.42%), and costs 2.04 to 4.42 pp on Tiny at group-wise 4 bits (NF4 g64: 18.06% to 20.10%). Size reductions are reported under the paper convention and with an extra FP16 embedding table (Tiny INT8 + Wanda 30%: 56.7% against 3.9%). | ✅ Done |
 | Paper | Compression Robustness of Whisper Models for Children's Speech ASR submitted to ICASSP 2027 (four English-only checkpoints; quantization, magnitude and Wanda pruning, combined compression; MyST only). | ✅ Submitted |
 ---
 
