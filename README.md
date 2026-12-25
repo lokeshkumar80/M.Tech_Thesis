@@ -3470,7 +3470,7 @@ The paper convention values are recomputed from the formula with the nominal spa
 
 **Purpose:** The compression pipeline of Weeks 8 to 19 uses block-wise round-to-nearest (RTN) quantization and Wanda pruning [14, 26]. Both need no weight update and, for quantization, no calibration data. This week puts them next to the standard calibration-based alternatives under identical conditions: GPTQ [29] and AWQ [30] for 4-bit quantization, a HAWQ-style Hessian-aware mixed-precision allocation [31, 32] for bit allocation, and SparseGPT [33] for pruning. The questions are how much each method gains over the simpler one at the same number of bits or the same sparsity, on which checkpoints, and at what cost.
 
-**Scope:** 76 new MyST runs (none combines pruning and quantization): 1 RTN anchor (Tiny), 12 GPTQ, 12 AWQ, 27 HAWQ-style (Tiny, Base and Small; 3 allocation rules x 3 budgets each) and 24 SparseGPT (4 checkpoints x 6 sparsities). Every run uses the standard MyST test protocol (3,972 concatenated chunks, beam 5, English normaliser) and the same four English-only checkpoints as the paper. FP16 WER is 14.53% (Tiny), 11.91% (Base), 9.16% (Small) and 8.94% (Medium).
+**Scope:** 143 new MyST runs: 1 RTN anchor (Tiny), 12 GPTQ, 12 AWQ (plus 3 Tiny AWQ reruns), 27 HAWQ-style (Tiny, Base and Small; 3 allocation rules x 3 budgets each), 24 SparseGPT (4 checkpoints x 6 sparsities), 8 Wanda-mask-plus-update runs (30% and 50%) 16 joint prune-and-quantize runs (SparseGPT mask and Wanda mask, 30% and 50%, NF4 g64, 4 checkpoints) 24 sequential prune-then-RTN runs (three pruning variants, same sparsities and format) and 16 quantize-then-prune runs (RTN or GPTQ first, 30% and 50%, NF4 g64, 4 checkpoints). Every run uses the standard MyST test protocol (3,972 concatenated chunks, beam 5, English normaliser) and the same four English-only checkpoints as the paper. FP16 WER is 14.53% (Tiny), 11.91% (Base), 9.16% (Small) and 8.94% (Medium).
 
 #### Methods
 
@@ -3482,6 +3482,10 @@ All four methods are implemented in the same fake-quantization framework as the 
 - **AWQ** [30] searches a per-input-channel scale s = mean|x|^alpha (alpha on a 20-point grid on [0, 1)) that minimises the layer output error of the block-quantized weight, then searches a per-row, per-block clipping factor. The scale 1/s must be folded into the producing operation. In Whisper this is exact for the LayerNorm to q/k/v, LayerNorm to fc1, LayerNorm to cross-attention q, v_proj to out_proj and final LayerNorm to `proj_out` paths, and not for `fc2` (GELU output) or the cross-attention k and v (shared encoder output). The runs use this deployable scope, so `fc2` and the cross-attention k and v are quantized with RTN plus clipping. The scale search used 4,096 sampled activation rows per layer and the clipping search used the first 512 of them (rows are stored in clip order, so these are the first 32 clips).
 - **HAWQ-style** allocation [31, 32] estimates the Hessian trace of the teacher-forced cross-entropy for every layer with Hutchinson's estimator [34] (64 calibration clips, 4 Rademacher probes per clip, fp32), scores each layer as Omega = Tr(H)/n x ||Q(W) - W||^2, and gives 8 bits (INT8, block 64) to the layers with the largest gain per extra bit until the average-bit budget is used; all other layers use NF4 g64. There is no quantization-aware training, which is part of the published method [31], so this is the allocation step only. Two controls use the same budget: perturbation only (no Hessian) and random layers (seed 0). Tiny and Base use exact Hessian-vector products by double back-propagation. Small does not fit in 7.61 GB that way, so its traces use central finite differences of two gradients, (g(w+u) - g(w-u))/2 with a step of 1e-3 times the RMS of each weight tensor, which agrees with the exact product to about 1e-4 relative error on a small Whisper test model. Medium was not run because its fp32 trace does not fit on the GPU. Layers with a non-positive trace estimate are given zero gain.
 - **SparseGPT** [33] uses the same column sweep as GPTQ, with the mask chosen per block of 128 columns from the saliency w^2 / [H^-1]_jj^2 and the surviving weights updated to compensate (damping 1%). Sparsity is uniform per layer like the Wanda runs; the achieved sparsity equals the target to within 5e-6 in all 24 runs.
+- **Mask versus update ablation.** The Wanda saliency mask [26] is combined with the SparseGPT weight update [33] (`--mask_source wanda`), so that the effect of the mask (Wanda or SparseGPT, same update) and the effect of the update (with or without, same Wanda mask) can be read separately. Run at 30% and 50% sparsity.
+- **Joint prune-and-quantize in one sweep.** The same column sweep that applies the SparseGPT update also rounds each weight to NF4 with block-64 scales [14, 29, 33] (`--joint_fmt nf4 --group 64`), so the update compensates the pruning and the quantization error together. The mask comes either from SparseGPT or from Wanda. The reported zero fraction of these models is above the target sparsity (by 0.2 to 4.7 pp) because the NF4 grid contains an exact zero, so some quantized weights are zero; this is not additional pruning. Theoretical sizes use the target sparsity, 4.25 bits per surviving weight and a 1-bit mask per prunable weight.
+- **Sequential prune-then-RTN baselines.** Matched two-step controls for the joint runs: prune with the same mask and update (SparseGPT mask, Wanda mask plus update) or with the Wanda mask alone (no update, as in Weeks 11 to 19), then round the FP16 pruned weights to NF4 with block-64 scales by plain RTN (`--post_rtn_fmt nf4 --group 64`, with `--no_update` for the mask-only variant). Sparsity, format and bits per surviving weight (4.25) are identical to the joint runs, so the only difference is one sweep against two steps. Pruned weights stay exactly zero because the NF4 grid contains zero [14, 26, 33].
+- **Quantize-then-prune (reverse order).** The model is first rounded to NF4 g64 by plain RTN or by GPTQ [29], then pruned with the Wanda mask [26] computed from the quantized weights and the quantized model's activations, with no weight update (`--quant_first rtn|gptq --mask_source wanda --no_update`), so the surviving weights stay on the grid and the original block scales are kept. Weights that the quantizer already rounded to zero count toward the target sparsity, so the final zero fraction is close to the target (0.302 to 0.312 at 30% and 0.500 to 0.504 at 50%), whereas in the prune-first and joint runs rounding adds zeros (final fraction up to 4.7 pp above the target); this favours the quantize-first runs and makes their disadvantage below conservative [14, 26, 29].
 
 #### GPTQ and AWQ against RTN (dense, WER %)
 
@@ -3589,25 +3593,140 @@ All four methods are implemented in the same fake-quantization framework as the 
 | GPTQ (calibration + quantization, minutes, mean of three runs) | 0.2 | 0.2 | 0.7 | 2.6 |
 | AWQ (calibration + search + quantization, minutes, mean of three runs) | 0.1 | 0.2 | 0.4 | 0.9 |
 
+#### Mask versus Update Ablation (30% and 50% sparsity, WER %)
+
+*Wanda values are from Weeks 11 to 14. "Update effect" is Wanda mask with update minus Wanda mask without it; "mask effect" is Wanda mask minus SparseGPT mask, both with the SparseGPT update. Negative means lower WER.*
+
+| Model | Sparsity | Wanda (no update) | SparseGPT mask + update | Wanda mask + update | Update effect (Wanda mask) | Mask effect (same update) |
+|---|---|---|---|---|---|---|
+| Tiny | 30% | 15.07 | 15.86 | 14.97 | -0.10 | -0.89 |
+| Tiny | 50% | 114.12 | 39.83 | 31.33 | -82.79 | -8.50 |
+| Base | 30% | 12.49 | 12.16 | 12.17 | -0.32 | +0.01 |
+| Base | 50% | 26.65 | 18.89 | 17.51 | -9.14 | -1.38 |
+| Small | 30% | 10.28 | 9.23 | 9.35 | -0.93 | +0.12 |
+| Small | 50% | 12.01 | 32.52 | 10.55 | -1.46 | -21.97 |
+| Medium | 30% | 9.06 | 8.99 | 8.95 | -0.11 | -0.04 |
+| Medium | 50% | 10.23 | 10.09 | 9.76 | -0.47 | -0.33 |
+
+#### Joint Pruning and Quantization in One Sweep (NF4 g64, 4.25 bits per surviving weight, WER %)
+
+*Joint runs prune and round to NF4 g64 in the same sweep. The dense NF4 g64 references are the Week 19 RTN runs and the GPTQ runs of this week. Sizes are theoretical (target sparsity, 1-bit mask).*
+
+| Model | Sparsity | FP16 | NF4 g64 dense: RTN / GPTQ | Prune only: SparseGPT / Wanda mask + update | Joint NF4 g64: SparseGPT mask / Wanda mask | Theoretical size, MB (FP16 size, ratio) |
+|---|---|---|---|---|---|---|
+| Tiny | 30% | 14.53 | 18.06 / 15.42 | 15.86 / 14.97 | 17.44 / 16.55 | 19.80 (72.0, 3.6x) |
+| Tiny | 50% | 14.53 | 18.06 / 15.42 | 39.83 / 31.33 | 44.65 / 33.76 | 16.11 (72.0, 4.5x) |
+| Base | 30% | 11.91 | 13.04 / 12.36 | 12.16 / 12.17 | 12.85 / 13.34 | 37.26 (138.5, 3.7x) |
+| Base | 50% | 11.91 | 13.04 / 12.36 | 18.89 / 17.51 | 16.10 / 17.34 | 30.11 (138.5, 4.6x) |
+| Small | 30% | 9.16 | 9.48 / 9.64 | 9.23 / 9.35 | 9.90 / 9.45 | 119.88 (461.1, 3.8x) |
+| Small | 50% | 9.16 | 9.48 / 9.64 | 32.52 / 10.55 | 10.17 / 10.26 | 95.77 (461.1, 4.8x) |
+| Medium | 30% | 8.94 | 9.62 / 9.03 | 8.99 / 8.95 | 8.93 / 9.15 | 370.71 (1456.9, 3.9x) |
+| Medium | 50% | 8.94 | 9.62 / 9.03 | 10.09 / 9.76 | 9.89 / 9.50 | 293.93 (1456.9, 5.0x) |
+
+*Marginal effects (pp):*
+
+| Model | Sparsity | Quantization added to pruned model (SparseGPT / Wanda mask) | Cost over FP16, best joint | Cost over GPTQ NF4 g64, best joint |
+|---|---|---|---|---|
+| Tiny | 30% | +1.58 / +1.58 | +2.02 | +1.13 |
+| Tiny | 50% | +4.82 / +2.43 | +19.23 | +18.34 |
+| Base | 30% | +0.69 / +1.17 | +0.94 | +0.49 |
+| Base | 50% | -2.79 / -0.17 | +4.19 | +3.74 |
+| Small | 30% | +0.67 / +0.10 | +0.29 | -0.19 |
+| Small | 50% | -22.35 / -0.29 | +1.01 | +0.53 |
+| Medium | 30% | -0.06 / +0.20 | -0.01 | -0.10 |
+| Medium | 50% | -0.20 / -0.26 | +0.56 | +0.47 |
+
+#### Joint Sweep against Prune-then-RTN (NF4 g64, 4.25 bits per surviving weight, WER %)
+
+*Same mask, same update, same format; the left three columns prune first and round afterwards, the right two do both in one sweep. "Wanda, then RTN" is the pipeline of Weeks 11 to 19 at block size 64.*
+
+| Model | Sparsity | Wanda, then RTN | SparseGPT, then RTN | Wanda mask + update, then RTN | Joint, SparseGPT mask | Joint, Wanda mask |
+|---|---|---|---|---|---|---|
+| Tiny | 30% | 18.42 | 20.90 | 19.00 | 17.44 | 16.55 |
+| Tiny | 50% | 117.86 | 51.92 | 42.81 | 44.65 | 33.76 |
+| Base | 30% | 14.12 | 13.36 | 14.50 | 12.85 | 13.34 |
+| Base | 50% | 30.01 | 17.54 | 17.95 | 16.10 | 17.34 |
+| Small | 30% | 9.76 | 9.78 | 9.46 | 9.90 | 9.45 |
+| Small | 50% | 11.19 | 10.40 | 10.16 | 10.17 | 10.26 |
+| Medium | 30% | 9.37 | 9.25 | 9.10 | 8.93 | 9.15 |
+| Medium | 50% | 10.07 | 9.91 | 9.72 | 9.89 | 9.50 |
+
+*Differences (pp; negative means the joint sweep has lower WER):*
+
+| Model | Sparsity | Joint minus two-step, SparseGPT mask | Joint minus two-step, Wanda mask + update | Best joint minus Wanda then RTN | Cost over FP16, Wanda then RTN | Cost over FP16, best joint |
+|---|---|---|---|---|---|---|
+| Tiny | 30% | -3.46 | -2.45 | -1.87 | +3.89 | +2.02 |
+| Tiny | 50% | -7.27 | -9.05 | -84.10 | +103.33 | +19.23 |
+| Base | 30% | -0.51 | -1.16 | -1.27 | +2.21 | +0.94 |
+| Base | 50% | -1.44 | -0.61 | -13.91 | +18.10 | +4.19 |
+| Small | 30% | +0.12 | -0.01 | -0.31 | +0.60 | +0.29 |
+| Small | 50% | -0.23 | +0.10 | -1.02 | +2.03 | +1.01 |
+| Medium | 30% | -0.32 | +0.05 | -0.44 | +0.43 | -0.01 |
+| Medium | 50% | -0.02 | -0.22 | -0.57 | +1.13 | +0.56 |
+
+#### Quantize-then-Prune against Prune-then-Quantize (NF4 g64, WER %)
+
+*"Wanda, then RTN" prunes first with the Wanda mask alone and rounds afterwards; the two quantize-first columns round first and then apply the same Wanda mask rule to the quantized weights. All use no weight update, so they differ only in the order. The joint column is the best of the two joint masks. The last two columns of the second table use the Wanda-alone runs of Weeks 11 to 14 (FP16) as reference.*
+
+| Model | Sparsity | Prune first: Wanda, then RTN | Quantize first: RTN, then Wanda mask | Quantize first: GPTQ, then Wanda mask | Joint sweep, best mask | Zero fraction, prune first / quantize first |
+|---|---|---|---|---|---|---|
+| Tiny | 30% | 18.42 | 22.68 | 20.68 | 16.55 | 0.337 / 0.304 |
+| Tiny | 50% | 117.86 | 215.80 | 150.76 | 33.76 | 0.517 / 0.500 |
+| Base | 30% | 14.12 | 14.83 | 13.93 | 12.85 | 0.333 / 0.304 |
+| Base | 50% | 30.01 | 54.68 | 41.16 | 16.10 | 0.515 / 0.502 |
+| Small | 30% | 9.76 | 9.72 | 9.77 | 9.45 | 0.316 / 0.305 |
+| Small | 50% | 11.19 | 12.62 | 13.12 | 10.17 | 0.504 / 0.500 |
+| Medium | 30% | 9.37 | 9.35 | 9.10 | 8.93 | 0.318 / 0.312 |
+| Medium | 50% | 10.07 | 11.17 | 10.92 | 9.50 | 0.507 / 0.504 |
+
+*Differences (pp):*
+
+| Model | Sparsity | Quantize-first RTN minus prune-first | GPTQ-first minus RTN-first | GPTQ-first minus prune-first | Quantization cost after pruning (Wanda, then RTN, minus Wanda alone) | Pruning cost after quantization (RTN-first minus Wanda alone) |
+|---|---|---|---|---|---|---|
+| Tiny | 30% | +4.26 | -2.00 | +2.26 | +3.35 | +7.61 |
+| Tiny | 50% | +97.94 | -65.04 | +32.90 | +3.74 | +101.68 |
+| Base | 30% | +0.71 | -0.90 | -0.19 | +1.63 | +2.34 |
+| Base | 50% | +24.67 | -13.52 | +11.15 | +3.36 | +28.03 |
+| Small | 30% | -0.04 | +0.05 | +0.01 | -0.52 | -0.56 |
+| Small | 50% | +1.43 | +0.50 | +1.93 | -0.82 | +0.61 |
+| Medium | 30% | -0.02 | -0.25 | -0.27 | +0.31 | +0.29 |
+| Medium | 50% | +1.10 | -0.25 | +0.85 | -0.16 | +0.94 |
+
 #### Week 20 Key Findings
 
 1. **GPTQ lowers the 4-bit cost where there is room, and not elsewhere.** At matched settings GPTQ is below RTN in 6 of 8 group-wise comparisons. On Tiny the NF4 g64 cost over FP16 falls from 3.53 to 0.89 pp (18.06% to 15.42%) and INT4 g64 from 24.05% to 20.13%; on Base NF4 g64 falls from 13.04% to 12.36% (cost 0.45 pp) and INT4 g64 from 18.05% to 13.23% [29]. On Small and Medium the differences from RTN lie between -0.59 and +0.21 pp with no consistent sign (Small NF4 +0.16, Medium INT4 +0.21, Medium NF4 -0.59), and the RTN cost on these two models is already 0.32 and 0.01 pp at its best setting.
 2. **GPTQ does not remove the granularity problem.** With per-channel scales GPTQ reduces INT4 from 611.04% to 47.25% on Tiny and from 578.50% to 82.72% on Base, which is still 3.3 and 6.9 times the FP16 WER, while plain RTN NF4 at group 64 (4.25 bits) reaches 18.06% and 13.04%. The roughly 0.2 bits per weight spent on block scales buy more than the error compensation does. On Small and Medium per-channel GPTQ is within 0.2 pp of per-channel RTN (24.62% against 24.81%, 9.34% against 9.20%) [29].
-3. **AWQ, as implemented here, does not improve on RTN.** It is below RTN in 2 of 8 group-wise comparisons and above it in the others, by up to 13.41 pp on Tiny INT4 g64 (37.46% against 24.05%). With per-channel scales it lowers Tiny and Base (611.04% to 129.15% and 578.50% to 232.17%) but raises Small from 24.81% to 186.02%. The searched exponents are small (mean alpha 0.08 to 0.27) [30].
+3. **AWQ, as implemented here, does not improve on RTN.** Its WER is lower than RTN in 2 of 8 group-wise comparisons and higher in the other 6, by up to 13.41 pp on Tiny INT4 g64 (37.46% against 24.05%). With per-channel scales it lowers Tiny and Base (611.04% to 129.15% and 578.50% to 232.17%) but raises Small from 24.81% to 186.02%. The searched exponents are small (mean alpha 0.08 to 0.27) [30]. A rerun on Tiny with the clipping search sampling rows across all 256 calibration clips gives the same picture (INT4 g64 38.47%, NF4 g64 20.41%, against 37.46% and 19.67% with the first-512-row sampling and 24.05% and 18.06% for RTN), so the sampling was not the cause. With the clipping search switched off, INT4 g64 is 27.41%: clipping accounts for about 11 pp of the AWQ result, and the scale search alone is still 3.36 pp above RTN. The alpha grid includes alpha = 0, which is plain RTN, so the search can only lower the layer output error on the calibration activations; the WER increase shows that this layer-wise objective does not predict WER for Tiny in this setting [29, 30].
 4. **Hessian-aware allocation beats both controls on Base, partly on Tiny, and not on Small.** On Base the HAWQ-style allocation is below the perturbation-only and random allocations at all three budgets (by 0.47 to 1.24 pp against perturbation, 0.57 to 0.83 pp against random). On Tiny it is better at 5.0 bits (0.76 and 0.77 pp), tied at 6.0 and mixed at 4.5 (+0.29 against perturbation, -0.28 against random). On Small the three rules are within 0.31 pp of each other at 4.5 and 5.0 bits and HAWQ is 0.24 and 0.18 pp lower at 6.0 [32].
 5. **At equal bits, GPTQ is the more efficient route.** GPTQ NF4 g64 at 4.25 bits (Tiny 15.42%, Base 12.36%) matches the HAWQ-style result at 6.06 bits on Tiny (15.40%) and is within 0.12 pp of the 4.74-bit HAWQ-style result on Base (12.24%). Relative to uniform RTN NF4 at 4.25 bits, the HAWQ-style allocation at 4.5 bits improves Tiny (18.06% to 16.89%) and Base (13.04% to 12.24%) and does not improve Small (9.48% to 9.57%) [31, 32].
 6. **The embedding limits the budget on Tiny.** `proj_out` holds 54.7% of the quantized weights on Tiny, so a 6.0-bit budget cannot give it 8 bits. All three allocation rules then choose the same 64 other layers (overlap 1.00) and give 15.40%. On Base the embedding is 37.6% and receives 8 bits at the 6.0-bit budget under both Hessian-based and perturbation-based rules [32].
 7. **The bits go to the attention projections.** The largest normalised traces belong to v_proj and out_proj projections, mostly in the first layers of the encoder and decoder, in all three models, and the 8-bit sets consist mainly of encoder self-attention, decoder self-attention and cross-attention projections. The Hessian-based and perturbation-based 8-bit sets overlap little (Jaccard 0.05 to 0.40 on all nine allocations except the Tiny 6.0-bit case) [31, 32].
 8. **The Small traces are less reliable.** 41.5% of the Small trace estimates are non-positive against 9.2% (Tiny) and 12.4% (Base), and the normalised traces span 9.5e+03 against 3.2e+02 and 6.2e+02. This is consistent with the finite-difference estimates on Small being noisier, and the Small allocation result should be read with that in mind [34].
-9. **SparseGPT is below Wanda in 20 of 24 settings, with the large differences at the sparsities where Wanda starts to fail.** The differences of at least 1 pp are Tiny 40% (-3.55), 45% (-9.29) and 50% (-74.29), Base 45% (-2.32) and 50% (-7.76), Small 30% (-1.05) and Small 50% (+20.51). At 50% sparsity SparseGPT gives 39.83% against 114.12% (Tiny), 18.89% against 26.65% (Base) and 10.09% against 10.23% (Medium), but 32.52% against 12.01% on Small [26, 33].
+9. **SparseGPT is below Wanda in 20 of 24 settings, with the large differences at the sparsities where Wanda starts to fail.** The differences of at least 1 pp are Tiny 40% (-3.55), 45% (-9.29) and 50% (-74.29), Base 45% (-2.32) and 50% (-7.76), Small 30% (-1.05) and Small 50% (+20.51). At 50% sparsity SparseGPT gives 39.83% against 114.12% (Tiny), 18.89% against 26.65% (Base) and 10.09% against 10.23% (Medium), but 32.52% against 12.01% on Small [26, 33]; with the Wanda mask and the same update Small is 10.55%, and the joint run with the SparseGPT mask is 10.17% (Findings 13 and 16).
 10. **SparseGPT softens the cliff but does not move the operating points much.** The highest sparsity within 1.0 pp of FP16 is the same for Base (30%) and Medium (45%), higher for Small (45% against 40%) and lower for Tiny (20% against 30%, where SparseGPT is 0.79 pp above Wanda at 30%) [26, 33].
 11. **Calibration cost is small at these scales.** SparseGPT calibration plus pruning takes 0.1 minutes on Tiny and 2.6 minutes on Medium, GPTQ 0.2 and 2.6 minutes and AWQ 0.1 and 0.9 minutes on the GPU used. No Wanda timing is part of this comparison [26, 29, 30, 33].
+12. **The weight update, not the mask, rescues Wanda at high sparsity.** Adding the SparseGPT update to the Wanda mask lowers WER at 50% from 114.12% to 31.33% on Tiny, 26.65% to 17.51% on Base, 12.01% to 10.55% on Small and 10.23% to 9.76% on Medium. At 30% the change is at most 0.93 pp (Small), 0.32 pp on Base and 0.10 to 0.11 pp on Tiny and Medium [26, 33].
+13. **With the update held fixed, the Wanda mask is as good as or better than SparseGPT's own mask.** At 50% it gives lower WER on all four checkpoints (by 8.50, 1.38, 21.97 and 0.33 pp on Tiny, Base, Small and Medium), and at 30% it is within 0.89 pp (Tiny 14.97% against 15.86%, Base 12.17% against 12.16%, Small 9.35% against 9.23%, Medium 8.95% against 8.99%). The Small 50% collapse of SparseGPT (32.52%) is therefore not caused by the weight update, but it is also not a property of SparseGPT's mask alone: the same mask in the joint run gives 10.17% (Finding 16). Its cause is not identified here [26, 33].
+14. **The layer-wise error does not predict WER.** The reconstruction error logged by the pruning sweep is lower for the SparseGPT mask than for the Wanda mask in 16 of 16 paired comparisons (prune-only and joint, 30% and 50%), yet the Wanda mask gives the lower WER in 10 of 16. This is the same pattern as the AWQ result in Finding 3, where an objective minimised layer by layer lowered the calibration error but not the WER [29, 30, 33].
+15. **Joint compression is nearly free on Small and Medium and expensive on Tiny.** With the better of the two masks, the cost over FP16 at 30% sparsity is +2.02 pp (Tiny), +0.94 (Base), +0.29 (Small) and -0.01 (Medium), and at 50% it is +19.23, +4.19, +1.01 and +0.56. At 50% the theoretical size is 16.11, 30.11, 95.77 and 293.93 MB (4.5, 4.6, 4.8 and 5.0 times smaller than FP16) [14, 29, 33].
+16. **Quantization on top of pruning costs little and can lower WER.** Adding NF4 g64 to a pruned model changes WER by -0.26 to +0.20 pp on Medium at both sparsities, by +0.10 to +0.67 pp on Small at 30% and by -0.29 pp on Small at 50% with the Wanda mask. For the SparseGPT mask at 50% it lowers WER on Base (18.89% to 16.10%) and on Small (32.52% to 10.17%), which means the joint sweep avoids the Small collapse. Tiny pays 1.58 pp at 30% and 2.43 to 4.82 pp at 50%, and Base pays 0.69 to 1.17 pp at 30% [29, 33].
+17. **At 30% sparsity the joint model is not distinguishable from dense 4-bit on Small and Medium.** Joint Small gives 9.45% and Medium 8.93%, against GPTQ NF4 g64 dense at 9.64% and 9.03%, so 30% sparsity adds no measurable cost over 4-bit GPTQ at these single-run differences. On Tiny and Base the extra cost over GPTQ NF4 g64 is 1.13 and 0.49 pp [29, 33].
+18. **Which mask is better in the joint sweep depends on the model.** On Tiny the Wanda mask is better (16.55% against 17.44% at 30%, 33.76% against 44.65% at 50%); on Base the SparseGPT mask is better (12.85% against 13.34%, 16.10% against 17.34%); on Small and Medium the two are within 0.45 pp and split two to two (Wanda mask lower at Small 30%, 9.45% against 9.90%, and Medium 50%, 9.50% against 9.89%; SparseGPT mask lower at Small 50% and Medium 30%) [26, 33].
+19. **The joint sweep is lower than the two-step version in 13 of 16 matched pairs, and the gain is concentrated on Tiny and Base.** On Tiny it is lower by 2.45 to 9.05 pp and on Base by 0.51 to 1.44 pp (all eight pairs), while on Small and Medium every difference is within 0.32 pp with mixed sign. Eight of the 16 pairs differ by 0.5 pp or more, and all eight are on Tiny or Base [29, 33].
+20. **The joint sweep beats the pipeline of the earlier weeks (Wanda, then RTN) in all 8 of 8 settings.** With the better of the two masks the cost over FP16 falls from +3.89 to +2.02 pp (Tiny 30%), +2.21 to +0.94 (Base 30%), +0.60 to +0.29 (Small 30%) and +0.43 to -0.01 (Medium 30%). At 50% the gap is 84.10 pp on Tiny (117.86% against 33.76%) and 13.91 pp on Base (30.01% against 16.10%), and 1.02 and 0.57 pp on Small and Medium [26, 29, 33].
+21. **A weight update before rounding helps at 50% and not reliably at 30%.** In the two-step setting, replacing the Wanda mask alone by the Wanda mask with the SparseGPT update changes WER at 30% by +0.58 (Tiny), +0.38 (Base), -0.30 (Small) and -0.27 (Medium) pp, and at 50% by -75.05, -12.06, -1.03 and -0.35 pp. A plausible reason is that the update compensates the FP16 pruning error and RTN then adds a rounding error the update never saw, while the joint sweep accounts for both; this fits the joint gain on Tiny and Base but is not tested separately here [29, 33].
+22. **Pruning first and quantizing afterwards is the better order in this setting.** With the same quantizer (RTN), the same Wanda mask rule and no weight update, quantizing first is worse than pruning first in 6 of 8 settings and within 0.04 pp in the other 2 (Small and Medium at 30%). The gap is 4.26 and 0.71 pp at 30% on Tiny and Base and 97.94, 24.67, 1.43 and 1.10 pp at 50% on Tiny, Base, Small and Medium. Quantize-first runs end with fewer zeros than prune-first runs (zero fraction 0.500 to 0.504 against 0.504 to 0.517 at 50%, and 0.302 to 0.312 against 0.316 to 0.337 at 30%), which favours them, so the gap is not explained by extra sparsity [26, 29].
+23. **Quantization is cheap after pruning and pruning is expensive after quantization.** At 50% sparsity, rounding the Wanda-pruned model costs +3.74 (Tiny), +3.36 (Base), -0.82 (Small) and -0.16 (Medium) pp over the Wanda-alone run, whereas pruning the RTN-quantized model costs +101.68, +28.03, +0.61 and +0.94 pp. The cause is not isolated here; one candidate is that the importance scores computed from rounded weights are coarse (many weights are tied or already zero), which was not tested [26, 29].
+24. **A better quantizer helps the quantize-first order but does not remove its penalty.** GPTQ first is below RTN first in 6 of 8 settings (by 2.00 and 65.04 pp on Tiny, 0.90 and 13.52 on Base, 0.25 and 0.25 on Medium) and above it on Small (+0.05, +0.50). It stays above the prune-first pipeline at 50% on all four checkpoints (+32.90, +11.15, +1.93 and +0.85 pp) and is below it only at 30% on Base (-0.19) and Medium (-0.27) [26, 29].
+25. **The joint sweep is at or below every other ordering and variant in 7 of 8 settings.** Against the best of the five sequential variants (three prune-first, two quantize-first) the joint sweep is lower by 1.87 and 9.05 pp on Tiny, 0.51 and 1.44 pp on Base, 0.17 and 0.22 pp on Medium, 0.01 pp lower on Small at 30% and 0.01 pp higher on Small at 50% [26, 29, 33].
+26. **What this supports for the pipeline.** Within the variants tested (Wanda mask, NF4 g64, RTN or GPTQ rounding, MyST calibration), pruning before quantizing is the safer order, and a joint sweep is better still. It does not cover quantize-then-prune with a weight update or other formats and sparsities [26, 29, 33].
 
 #### Limitations of the Week 20 Evidence
 
 - Each configuration is a single run and these runs have no confidence intervals. Differences of a few tenths of a point between single runs (for example Small GPTQ against RTN) are reported but not interpreted individually; Finding 4 rests on the consistent sign of the Base differences across budgets.
-- AWQ was run with the clipping search on the first 512 sampled rows, and only the deployable scope was tested; the published method was developed for large language models [30].
+- The AWQ rows in the tables were run with the clipping search on the first 512 sampled rows; the Tiny rerun with all-clip sampling (38.47% and 20.41%) and without clipping (27.41%) is reported in Finding 3, and Base, Small and Medium were not rerun. Only the deployable scope was tested, and the published method was developed for large language models [30].
 - The HAWQ-style rows use post-training quantization with RTN codes and no fine-tuning, and Small uses finite-difference traces; Medium has no HAWQ-style run.
+- The joint, prune-then-RTN and quantize-then-prune runs cover two sparsities (30% and 50%) and one format (NF4 g64), each a single run; differences below about 0.3 pp are not interpreted. The reverse order was run only with the Wanda mask and no weight update, so that the quantized weights stay on the grid. The joint sweep uses the mask computed from the FP16 weights.
 - All calibration used MyST training clips and all evaluation is on the MyST test set; there are no CMU Kids runs for these methods.
 
 ---
@@ -3629,7 +3748,7 @@ All four methods are implemented in the same fake-quantization framework as the 
 | Week 17 | CMU Kids: magnitude pruning (36 results) and Wanda at 45% and 50% (12 results), 228 CMU results in total. Collapse onset is identical on both corpora for all six checkpoints; the Base-EN-ours vs Tiny-EN-ours reversal under magnitude pruning replicates and Wanda removes it on both. Outlier audit: CMU utterances average 8 words, so one looping output adds up to about 3.5 pp; raw CMU baselines are inflated (8 long outputs are 48% of Small-multilingual's 37.83%), INT8 compounding falls from 5 of 12 comparisons to 1 of 12, and the FP4/NF4 flip for Base-EN-ours becomes a tie. | ✅ Done |
 | Week 18 | CMU Kids with CMU-trained checkpoints [20]: the shipped Kaldi split leaks (98.4% of test text occurs in training), so a sentence-disjoint split was built (2,893 train, 359 dev, 1,320 test utterances; 10 held-out speakers). tiny.en, base.en and small.en were fine-tuned on it (checkpoint chosen by dev loss; best epoch 0.75 for all three) and the quantization, magnitude, Wanda and combined studies were repeated: 195 compressed-model results (combined runs use seven quantizers, including BnB INT8 and naive INT4) plus 12 FP16 evaluations, with sentence-clustered paired bootstrap intervals [27, 28]. Fine-tuning improves adjusted WER by 4.1 to 8.4 pp over the untuned models, while raw WER rises because of looping outputs. 8-bit quantization is lossless at every size; BnB NF4 costs 0.83, 0.36 and 0.19 pp on Tiny, Base and Small; magnitude-pruning collapse onset matches MyST (40%, 40%, 50%) [25]; Wanda has no cliff [26]; within +2 pp the checkpoints reach 75.0% (Tiny, NF4), 76.5% (Base, NF4 + Wanda 40%) and 80.0% (Small, NF4 + Wanda 50%) theoretical reduction, and without measurable loss 51.8% (Tiny, INT8 naive + Wanda 20%), 75.0% (Base, NF4) and 77.5% (Small, NF4 + Wanda 40%), with a stored-size caveat for BnB checkpoints. A cross-corpus table sets the MyST, zero-shot-transfer and CMU-trained FP16 baselines side by side [1, 10, 20]. | ✅ Done |
 | Week 19 | MyST controls: loop statistics, group-wise 4-bit and tied-embedding quantization [14, 21]. Per-utterance loop frequency and median WER for all 307 MyST results show that the Base-over-Tiny size reversal under magnitude pruning is both more frequent (81.07% against 45.34% looping utterances at 45%) and more severe (median 790.91% against 183.94%), and that Wanda reverses it [26]. Group-wise INT4, FP4 and NF4 at group sizes 32, 64 and 128 on all four checkpoints (36 runs) show that most of the naive INT4 failure is scale granularity (Tiny 611.04% per-channel against 18.37% at group 32), and that the best 4-bit setting costs 3.53, 1.01, 0.32 and 0.01 pp on Tiny, Base, Small and Medium. Quantizing the tied embedding costs 0.27 pp (Tiny) and 0.05 pp (Small) at 8 bits but breaks per-channel INT4 on Small (26.79% to 276.42%), and costs 2.04 to 4.42 pp on Tiny at group-wise 4 bits (NF4 g64: 18.06% to 20.10%). Size reductions are reported under the paper convention and with an extra FP16 embedding table (Tiny INT8 + Wanda 30%: 56.7% against 3.9%). | ✅ Done |
-| Week 20 | MyST baselines for the design choices of Weeks 8 to 19: GPTQ [29], AWQ [30], HAWQ-style mixed precision [31, 32] and SparseGPT [33] on all four English-only checkpoints, 76 runs. GPTQ lowers the group-wise 4-bit cost on Tiny (NF4 g64, 3.53 to 0.89 pp) and Base (1.13 to 0.45 pp) and is not consistently different from RTN on Small and Medium; it does not rescue per-channel INT4 on Tiny and Base (47.25% and 82.72%). The AWQ implementation does not improve on RTN. Hessian-aware allocation beats perturbation-only and random allocation on Base at all three budgets and partly on Tiny, and GPTQ at 4.25 bits matches the HAWQ-style result at 6.06 bits on Tiny. SparseGPT is below Wanda in 20 of 24 settings, mainly at 40 to 50% on Tiny and Base, with one reversal (Small 50%: 32.52% against 12.01%). | ✅ Done |
+| Week 20 | MyST baselines for the design choices of Weeks 8 to 19: GPTQ [29], AWQ [30], HAWQ-style mixed precision [31, 32] and SparseGPT [33] on all four English-only checkpoints, 76 runs. GPTQ lowers the group-wise 4-bit cost on Tiny (NF4 g64, 3.53 to 0.89 pp) and Base (1.13 to 0.45 pp) and is not consistently different from RTN on Small and Medium; it does not rescue per-channel INT4 on Tiny and Base (47.25% and 82.72%). The AWQ implementation does not improve on RTN. Hessian-aware allocation beats perturbation-only and random allocation on Base at all three budgets and partly on Tiny, and GPTQ at 4.25 bits matches the HAWQ-style result at 6.06 bits on Tiny. SparseGPT is below Wanda in 20 of 24 settings, mainly at 40 to 50% on Tiny and Base, with one reversal (Small 50%: 32.52% against 12.01%). The mask-versus-update ablation at 30% and 50% shows the update, not the mask, rescues Wanda at 50% (Tiny 114.12% to 31.33%), and with the update fixed the Wanda mask is as good as or better than SparseGPT's; joint NF4 g64 pruning and quantization in one sweep costs +0.29 and -0.01 pp over FP16 at 30% on Small and Medium and +19.23 pp on Tiny at 50% [26, 29, 33]. Against matched prune-then-RTN controls (NF4 g64), the joint sweep has lower WER in 13 of 16 pairs, with the gain on Tiny and Base (Tiny 50%: 33.76% against 117.86% for Wanda then RTN) and differences within 0.32 pp on Small and Medium [26, 29, 33]. Quantizing first and then pruning (RTN or GPTQ, then the Wanda mask) is worse than pruning first in 6 of 8 settings and within 0.04 pp in the other two (Tiny 50%: 215.80% against 117.86%), and the joint sweep is at or below every sequential variant in 7 of 8 settings [26, 29, 33]. | ✅ Done |
 | Paper | Compression Robustness of Whisper Models for Children's Speech ASR submitted to ICASSP 2027 (four English-only checkpoints; quantization, magnitude and Wanda pruning, combined compression; MyST only). | ✅ Submitted |
 ---
 
